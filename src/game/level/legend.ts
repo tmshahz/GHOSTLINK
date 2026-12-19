@@ -1,0 +1,60 @@
+/**
+ * Tile legend for ASCII level maps. One character = one 1x1 metre tile.
+ *
+ *   ' '  void (outside the playable map)
+ *   ','  outdoor ground (asphalt)
+ *   '.'  indoor floor (concrete)
+ *   '_'  doorway / open threshold (walkable)
+ *   'P'  player spawn (outdoor ground)
+ *   'X'  exit door (walkable trigger, completes the milestone)
+ *   '#'  wall            - blocks movement and sight
+ *   'F'  chain fence     - blocks movement, NOT sight
+ *   'C'  crate           - low cover: blocks movement; hides a CROUCHED target
+ *   'k'  desk            - low cover
+ *   'A'  terminal desk   - low cover (Ghostlink access point sits here)
+ *   'R'  server rack     - tall: blocks movement and sight
+ *   'T'  vehicle         - tall: blocks movement and sight
+ */
+
+export type Surface = 'asphalt' | 'concrete' | 'metal' | 'none';
+
+export interface TileInfo {
+  char: string;
+  walkable: boolean;
+  /** Blocks every line of sight. */
+  blocksSight: boolean;
+  /** Blocks line of sight only to/from crouched targets. */
+  lowCover: boolean;
+  surface: Surface;
+  /** Visual height of the blocker (metres). 0 for floor tiles. */
+  height: number;
+}
+
+const T = (char: string, walkable: boolean, blocksSight: boolean, lowCover: boolean, surface: Surface, height: number): TileInfo => ({
+  char,
+  walkable,
+  blocksSight,
+  lowCover,
+  surface,
+  height,
+});
+
+export const LEGEND: Record<string, TileInfo> = {
+  ' ': T(' ', false, false, false, 'none', 0),
+  ',': T(',', true, false, false, 'asphalt', 0),
+  '.': T('.', true, false, false, 'concrete', 0),
+  _: T('_', true, false, false, 'metal', 0),
+  P: T('P', true, false, false, 'asphalt', 0),
+  X: T('X', true, false, false, 'metal', 0),
+  '#': T('#', false, true, false, 'none', 3.2),
+  F: T('F', false, false, false, 'none', 2.4),
+  C: T('C', false, false, true, 'none', 0.95),
+  k: T('k', false, false, true, 'none', 0.8),
+  A: T('A', false, false, true, 'none', 0.9),
+  R: T('R', false, true, false, 'none', 2.2),
+  T: T('T', false, true, false, 'none', 2.4),
+};
+
+export function tileInfo(char: string): TileInfo {
+  return LEGEND[char] ?? LEGEND[' '];
+}

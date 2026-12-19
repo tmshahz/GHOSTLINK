@@ -1,0 +1,120 @@
+/**
+ * Desktop DOM overlay. Kept minimal on purpose (brief §7): pairing screen,
+ * phone-offline pill, a tiny contextual prompt, subtitles, uplink tint, end screens,
+ * optional desktop phone fallback, and a dev debug panel.
+ */
+import QRCode from 'qrcode';
+import type { LinkStatus } from '../../shared/relayClient';
+import { RELAY_INFO_PATH, type RelayInfo } from '../../shared/relayProtocol';
+
+const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
+
+export class Overlay {
+  private pairing = $('#pairing');
+  private qr = $<HTMLCanvasElement>('#qr');
+  private codeEl = $('#pair-code');
+  private urlEl = $('#pair-url');
+  private statusEl = $('#pair-status');
+  private pill = $('#link-pill');
+  private prompt = $('#prompt');
+  private subtitle = $('#subtitle');
+  private uplink = $('#uplink');
+  private end = $('#end');
+  private debugEl = $('#debug');
+  private fallback = $('#fallback');
+  private fallbackFrame = $<HTMLIFrameElement>('#fallback-frame');
+  private networkBase: string | null = null;
+  private code: string | null = null;
+  private status: LinkStatus = 'connecting';
+
+  constructor() {
+    fetch(RELAY_INFO_PATH)
+      .then((r) => r.json() as Promise<RelayInfo>)
+      .then((info) => {
+        this.networkBase = info.networkUrls[0] ?? null;
+        this.renderPairing();
+      })
+      .catch(() => this.renderPairing());
+  }
+
+  get pairingVisible() {
+    return !this.pairing.hidden;
+  }
+
+  hidePairing() {
+    this.pairing.hidden = true;
+  }
+
+  setCode(code: string) {
+    this.code = code;
+    this.renderPairing();
+  }
+
+  setStatus(s: LinkStatus) {
+    this.status = s;
+    const text: Record<LinkStatus, string> = {
+      connecting: 'Opening secure channel…',
+      waiting: 'Waiting for your phone',
+      linked: 'LINK ESTABLISHED',
+      offline: 'Channel lost — retrying…',
+      error: 'Link error',
+    };
+    this.statusEl.textContent = text[s];
+    this.statusEl.dataset.state = s;
+    this.pill.hidden = s === 'linked' || this.pairingVisible;
+    this.pill.textContent = s === 'offline' || s === 'connecting' ? 'GHOSTLINK OFFLINE' : 'PHONE NOT LINKED';
+  }
+
+  refreshPill() {
+    this.pill.hidden = this.status === 'linked' || this.pairingVisible;
+  }
+
+  setPrompt(text: string | null) {
+    this.prompt.hidden = !text;
+    if (text) this.prompt.textContent = text;
+  }
+
+  setSubtitle(text: string | null) {
+    this.subtitle.hidden = !text;
+    if (text) this.subtitle.textContent = text;
+  }
+
+  setUplink(on: boolean) {
+    this.uplink.classList.toggle('on', on);
+  }
+
+  showEnd(kind: 'complete' | 'failed', detail: string) {
+    this.end.hidden = false;
+    this.end.dataset.kind = kind;
+    $('#end-title').textContent = kind === 'complete' ? 'SECTOR CLEARED' : 'OPERATION COMPROMISED';
+    $('#end-detail').textContent = detail;
+  }
+
+  toggleFallback() {
+    if (!this.code) return;
+    const show = this.fallback.hidden;
+    this.fallback.hidden = !show;
+    if (show && !this.fallbackFrame.src) this.fallbackFrame.src = `/phone.html?code=${this.code}&embedded=1`;
+  }
+
+  toggleDebug(): boolean {
+    this.debugEl.hidden = !this.debugEl.hidden;
+    return !this.debugEl.hidden;
+  }
+
+  setDebugText(t: string) {
+    if (!this.debugEl.hidden) this.debugEl.textContent = t;
+  }
+
+  private renderPairing() {
+    if (!this.code) return;
+    this.codeEl.textContent = this.code;
+    const base = this.networkBase ?? location.origin;
+    const url = `${base}/phone.html?code=${this.code}`;
+    this.urlEl.textContent = url.replace(/^https?:\/\//, '');
+    QRCode.toCanvas(this.qr, url, { margin: 1, width: 196, color: { dark: '#cfefff', light: '#0b1117' } }).catch(() => {});
+    if (!this.networkBase && /localhost|127\.0\.0\.1/.test(location.hostname)) {
+      this.urlEl.textContent += '  (no LAN address found — is Wi-Fi on?)';
+    }
+  }
+}

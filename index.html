@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Ghostlink</title>
+    <meta name="theme-color" content="#05070a" />
+  </head>
+  <body>
+    <div id="app"></div>
+    <div id="vignette"></div>
+    <div id="uplink"><span>UPLINK</span></div>
+
+    <section id="pairing">
+      <div class="card">
+        <div class="brand">GHOSTLINK</div>
+        <div class="sub">Obsidian Annex · Loading Yard</div>
+        <div class="pair-row">
+          <canvas id="qr" width="196" height="196"></canvas>
+          <div class="pair-info">
+            <div class="label">Scan with your phone</div>
+            <div class="label dim">or open <span id="pair-url">…</span></div>
+            <div class="label">Session code</div>
+            <div id="pair-code">····</div>
+            <div id="pair-status" data-state="connecting">Opening secure channel…</div>
+          </div>
+        </div>
+        <div class="hint">Phone and computer must be on the same Wi-Fi.</div>
+        <div class="controls">
+          <div><b>WASD</b> move · <b>Shift</b> sprint · <b>C</b> crouch · <b>wheel</b> zoom</div>
+          <div><b>P</b> desktop phone fallback · <b>`</b> debug</div>
+        </div>
+        <div class="begin">Press <b>Enter</b> to begin</div>
+      </div>
+    </section>
+
+    <div id="link-pill" hidden>PHONE NOT LINKED</div>
+    <div id="prompt" hidden></div>
+    <div id="subtitle" hidden></div>
+    <pre id="debug" hidden></pre>
+
+    <section id="end" hidden>
+      <div id="end-title"></div>
+      <div id="end-detail"></div>
+    </section>
+
+    <aside id="fallback" hidden>
+      <iframe id="fallback-frame" title="Ghostlink desktop fallback"></iframe>
+    </aside>
+
+    <script type="module" src="/src/game/main.ts"></script>
+  </body>
+</html>
