@@ -12,3 +12,4 @@ Append-only. Add lines with `npm run log -- <agent> <task> "<message>"`. Newest 
 | 2026-12-20 04:30 | claude | 005 | card ready for Grok (Signal Weave) |
 | 2026-12-20 04:33 | claude | 002 | done: bigger annex, room cutaway, darker lighting, flashlight, doors, kit, agent workspace |
 | 2026-12-20 04:35 | codex | 003 | started on codex/003-guard-brain-and-items |
+| 2026-12-20 04:46 | codex | 003 | done on codex/003-guard-brain-and-items — Parts A, B and C committed, 48 tests passed, typecheck and build green, report ready for review |
