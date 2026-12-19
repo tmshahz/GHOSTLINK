@@ -21,6 +21,7 @@ import type {
   DeviceRegistry,
   DoorRuntime,
   GuardSystem,
+  GuardStimulus,
   LightRuntime,
   MissionState,
   PlayerState,
@@ -95,6 +96,7 @@ export class Simulation {
 
   private stride = 0;
   private pendingSounds: SoundEvent[] = [];
+  private stimuli: GuardStimulus[] = [];
 
   constructor(readonly level: LevelDefinition) {
     this.world = new World(level);
@@ -157,6 +159,7 @@ export class Simulation {
     }
     this.items.update(dt, ctx);
     this.guards.update(dt, ctx);
+    this.stimuli.length = 0;
     this.stealth.update(dt, ctx, this.guards.guards);
 
     this.trace = Math.max(0, this.trace - TRACE_DECAY_PER_SECOND * dt);
@@ -407,6 +410,7 @@ export class Simulation {
       player: this.player,
       devices: this.devices,
       sounds: this.pendingSounds,
+      stimuli: this.stimuli,
       lightAt: (p) => this.lightAt(p),
       get alertLevel() {
         return sim.alertLevel;

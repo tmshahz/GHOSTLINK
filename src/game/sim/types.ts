@@ -98,8 +98,12 @@ export interface MissionState {
   reason?: string;
 }
 
+export type GuardStimulus = { kind: 'camera'; position: Vec2 };
+
 /** Read/write view of the world passed to AI and stealth systems every tick. */
 export interface SimContext {
+  /** Consumed at the next guard update, including sightings from the previous tick. */
+  stimuli: GuardStimulus[];
   world: World;
   /** Mission time (scaled seconds). */
   time: number;
