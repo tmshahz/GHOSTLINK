@@ -32,6 +32,8 @@ export const behavior = {
   investigate: 2.1, // Brisk movement toward evidence.
   run: 3.4, // Pursuit and emergency dispatch speed.
   turn: 4, // Maximum turn speed in rad/s.
+  scan: 0.14, // Gentle patrol gaze offset, radians either side of travel.
+  scanPeriod: 4.8, // Seconds for a full walking glance.
   notice: 0.35, // Suspicion needed to stop and look.
   quiet: 2, // Delay before checking a weak stimulus.
   inspect: 3.5, // Seconds looking around at an investigation site.

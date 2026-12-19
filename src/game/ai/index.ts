@@ -35,7 +35,7 @@ class Guard {
   private blockedUntil = 0;
   private variant: number;
 
-  constructor(readonly def: GuardDefinition, private paths: Pathfinder, seed: number) {
+  constructor(readonly def: GuardDefinition, private paths: Pathfinder, private seed: number) {
     this.variant = seed;
     this.goal = { ...def.spawn };
     this.state = {
@@ -63,7 +63,7 @@ class Guard {
     const g = this.state;
     if (this.fallsAt || g.mood === 'down' || g.mood === 'alert') return;
     this.change(ctx, 'investigate', text);
-    this.goal = { ...point };
+    Object.assign(this.goal, point);
     this.strong = strong;
     this.until = 0;
   }
@@ -111,7 +111,7 @@ class Guard {
 
   private notice(ctx: SimContext, point: Vec2, text?: string) {
     this.change(ctx, 'suspicious', text);
-    this.goal = { ...point };
+    Object.assign(this.goal, point);
     this.until = ctx.time + b.quiet;
   }
 
@@ -161,7 +161,7 @@ class Guard {
     }
     if (g.mood === 'alert') {
       if (sight.visible) {
-        this.goal = { ...ctx.player.position };
+        Object.assign(this.goal, ctx.player.position);
         this.until = ctx.time + b.lose;
       }
       return;
@@ -229,7 +229,9 @@ class Guard {
     const d = distance(g.position, p);
     const step = Math.min(d, dt * speed);
     if (d > 0) {
-      this.face(bearing(g.position, p), dt);
+      // The rig, debug cone and perception all read the same gaze direction.
+      const scan = g.mood === 'patrol' ? b.scan * Math.sin(ctx.time * 2 * Math.PI / b.scanPeriod + this.seed * 2) : 0;
+      this.face(bearing(g.position, p) + scan, dt);
       const delta = { x: (p.x - g.position.x) * step / d, z: (p.z - g.position.z) * step / d };
       const next = ctx.world.moveCircle(g.position, delta, guardRadius);
       if (!ctx.world.isWalkable(next) || distance(next, p) >= d) return this.locked(ctx);
@@ -324,7 +326,15 @@ export function createGuardSystem(level: LevelDefinition): GuardSystem {
         }
         nearest?.investigate(ctx, report.position, true);
       }
-      for (const guard of team) guard.update(ctx, dt, team);
+      let warning = false;
+      for (const guard of team) {
+        guard.update(ctx, dt, team);
+        if (guard.state.mood === 'alert' && guard.state.bark) warning = true;
+      }
+      // The desktop has one subtitle slot. Don't let a radio reply mask the alert.
+      if (warning) for (const { state } of team) {
+        if (state.mood !== 'alert' && state.bark) delete state.bark;
+      }
     },
   };
 }

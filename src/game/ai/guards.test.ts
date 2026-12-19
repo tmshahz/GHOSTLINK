@@ -132,3 +132,24 @@ it('checks a dead camera once per outage and then resumes rounds', () => {
   expect(g.mood).toBe('patrol');
   expect(sim.alertLevel).toBe(0);
 });
+
+it('sweeps the patrol gaze without veering off a straight route', () => {
+  const sim = new Simulation(annex);
+  sim.start();
+  const g = sim.guards.guards[1];
+  tick(sim, 1);
+  const first = g.facing;
+  tick(sim, 2.4);
+  expect(first * g.facing).toBeLessThan(0);
+  expect(g.position.z).toBe(30.5);
+});
+
+it('keeps an alert audible ahead of earlier guards answering the radio', () => {
+  const sim = new Simulation(annex);
+  sim.start();
+  sim.player.position = { x: 29.5, z: 30.5 };
+  tick(sim, 1.9);
+  const guards = sim.guards.guards;
+  expect(guards[1].mood).toBe('alert');
+  expect(guards.find(g => g.bark)?.id).toBe('g2');
+});
