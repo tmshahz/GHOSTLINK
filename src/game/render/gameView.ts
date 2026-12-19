@@ -7,7 +7,7 @@ import { Atmosphere } from './atmosphere';
 import { CameraRig } from './cameraRig';
 import { GuardView, PlayerView } from './characters';
 import { DevicesView } from './devicesView';
-import { ItemsView } from './itemsView';
+import { ItemsWithEffects as ItemsView } from './itemEffects';
 import { LevelMesh } from './levelMesh';
 import { PALETTE } from './materials';
 

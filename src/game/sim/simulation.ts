@@ -192,6 +192,7 @@ export class Simulation {
     const rt = this.devices.byId.get(id);
     switch (def.type) {
       case 'light':
+        if ((rt as LightRuntime).empUntil !== undefined) return [];
         return ['toggle'];
       case 'camera':
         return (rt as CameraRuntime).mode === 'online' ? ['disable'] : [];
