@@ -3,11 +3,12 @@
  *
  * Functional but deliberately plain: pairing, link status, a basic tactical map,
  * device controls and a PLACEHOLDER breach. The real five-section UI and the
- * Signal Weave minigame are the Cursor lane (docs/tasks/cursor-01-phone-ui.md).
+ * Signal Weave minigame are the Grok lane (agents/tasks/004, 005).
  */
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { DeviceSnapshot } from '../shared/events';
 import { MapView } from './MapView';
+import { SignalWeave } from './hacking/SignalWeave';
 import { useGhostlink } from './useGhostlink';
 
 function readCode(): string | null {
@@ -86,6 +87,22 @@ function Linked({ code, onReset }: { code: string; onReset: () => void }) {
 
           <MapView map={g.map} state={s} />
 
+          <section className="panel">
+            <div className="panel-title">KIT{s.player.flashlight ? ' · FLASHLIGHT ON' : ''}</div>
+            <div className="device">
+              {s.player.inventory.length === 0 && <span className="dim small">Nothing carried</span>}
+              {s.player.inventory.map((i) => (
+                <button
+                  key={i.kind}
+                  className={`btn tiny ${s.player.equipped === i.kind ? 'ghost' : ''}`}
+                  onClick={() => g.send({ type: 'EQUIP_ITEM', kind: s.player.equipped === i.kind ? null : i.kind })}
+                >
+                  {i.name} · {i.count}
+                </button>
+              ))}
+            </div>
+          </section>
+
           {terminal && !hacking && (
             <section className="panel ghost">
               <div className="panel-title">ACCESS POINT · {terminal.name}</div>
@@ -98,20 +115,22 @@ function Linked({ code, onReset }: { code: string; onReset: () => void }) {
           )}
 
           {hacking && terminal && hackTargets[0] && (
-            <PlaceholderBreach
+            <SignalWeave
+              seed={Date.now()}
+              targetName={hackTargets[0].name}
               onStart={() => g.send({ type: 'PHONE_ENGAGED', mode: 'hack' })}
-              onDone={(outcome) => {
+              onAbort={() => {
                 setHacking(false);
-                if (outcome === 'aborted') {
-                  g.send({ type: 'PHONE_RELEASED' });
-                  return;
-                }
+                g.send({ type: 'PHONE_RELEASED' });
+              }}
+              onFinish={(result) => {
+                setHacking(false);
                 g.send({
                   type: 'HACK_COMPLETED',
                   requestId: g.newRequestId(),
                   accessPointId: terminal.id,
                   targetDeviceId: hackTargets[0].id,
-                  result: { outcome, traceAdded: outcome === 'clean' ? 12 : 30, durationMs: 6000 },
+                  result,
                 });
               }}
             />
@@ -119,7 +138,7 @@ function Linked({ code, onReset }: { code: string; onReset: () => void }) {
 
           <section className="panel">
             <div className="panel-title">DEVICES</div>
-            {s.devices.filter((d) => d.type !== 'terminal' && d.type !== 'door').map((d) => (
+            {s.devices.filter((d) => d.type !== 'terminal' && !(d.type === 'door' && d.id === 'door-exit')).map((d) => (
               <DeviceRow key={d.id} d={d} onAction={(action) => g.send({ type: 'REQUEST_DEVICE_ACTION', requestId: g.newRequestId(), deviceId: d.id, action })} />
             ))}
             {g.lastResult && !g.lastResult.accepted && <div className="bad small">Rejected: {g.lastResult.reason}</div>}
@@ -159,7 +178,7 @@ function Meter({ label, value, tone }: { label: string; value: string; tone: 'ok
 function DeviceRow({ d, onAction }: { d: DeviceSnapshot; onAction: (a: string) => void }) {
   const locked = d.actions.length === 0;
   const stateText =
-    d.type === 'light' ? (d.state.on ? 'ON' : 'OFF') : d.type === 'camera' ? `${String(d.state.mode).toUpperCase()}${d.state.secondsLeft ? ` ${d.state.secondsLeft}s` : ''}` : '';
+    d.type === 'door' ? (d.state.locked ? 'LOCKED' : 'OPEN') : d.type === 'light' ? (d.state.on ? 'ON' : 'OFF') : d.type === 'camera' ? `${String(d.state.mode).toUpperCase()}${d.state.secondsLeft ? ` ${d.state.secondsLeft}s` : ''}` : '';
   return (
     <div className={`device ${locked ? 'locked' : ''}`}>
       <span className="device-name">
@@ -177,41 +196,5 @@ function DeviceRow({ d, onAction }: { d: DeviceSnapshot; onAction: (a: string) =
         ))
       )}
     </div>
-  );
-}
-
-/** PLACEHOLDER for Signal Weave: tap three relay nodes in order. Replaced in the Cursor lane. */
-function PlaceholderBreach({ onStart, onDone }: { onStart: () => void; onDone: (o: 'clean' | 'noisy' | 'aborted') => void }) {
-  const [step, setStep] = useState(0);
-  const [mistakes, setMistakes] = useState(0);
-  const order = [2, 0, 3, 1];
-  useEffect(() => {
-    onStart();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  return (
-    <section className="panel ghost">
-      <div className="panel-title">BREACH (placeholder) · tap nodes {order.map((n) => n + 1).join(' → ')}</div>
-      <div className="nodes">
-        {[0, 1, 2, 3].map((n) => (
-          <button
-            key={n}
-            className={`node ${order.indexOf(n) < step ? 'done' : ''}`}
-            onClick={() => {
-              if (order[step] === n) {
-                const next = step + 1;
-                setStep(next);
-                if (next === order.length) onDone(mistakes === 0 ? 'clean' : 'noisy');
-              } else setMistakes((m) => m + 1);
-            }}
-          >
-            {n + 1}
-          </button>
-        ))}
-      </div>
-      <button className="btn" onClick={() => onDone('aborted')}>
-        Abort
-      </button>
-    </section>
   );
 }

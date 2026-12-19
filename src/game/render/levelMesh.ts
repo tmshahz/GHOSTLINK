@@ -4,22 +4,18 @@
  */
 import * as THREE from 'three';
 import type { Vec2 } from '../../shared/events';
-import type { LevelDefinition } from '../level/types';
+import type { LevelDefinition, RoomDefinition } from '../level/types';
 import type { World } from '../sim/world';
 import { chainLinkTexture, noiseTexture, PALETTE, std, emissive } from './materials';
 
-const CAMERA_DIR = new THREE.Vector2(1, 1).normalize(); // camera sits toward +x,+z
-const CAMERA_PERP = new THREE.Vector2(1, -1).normalize();
-const CUT_HEIGHT = 0.4;
+const CUT_HEIGHT = 0.35;
 
 interface Occluder {
   x: number;
   z: number;
   full: number;
   current: number;
-  /** Footprint size in x/z (tiles can be partial height props). */
   interiorId: string | null;
-  isProp: boolean;
 }
 
 export class LevelMesh {
@@ -30,6 +26,8 @@ export class LevelMesh {
   private rackLeds: THREE.InstancedMesh | null = null;
   private ledColors: THREE.Color[] = [];
   private tmp = new THREE.Object3D();
+  /** Per room: indices of the walls on its camera-facing (south + east) sides. */
+  private frontWalls = new Map<string, Set<number>>();
 
   constructor(private level: LevelDefinition, private world: World) {
     this.buildGround();
@@ -38,31 +36,41 @@ export class LevelMesh {
     this.buildFence();
     this.buildTruck();
     this.buildRoofs();
+    this.indexFrontWalls();
   }
 
-  /** Cut away walls and fade roofs that would hide the player. Call every frame. */
-  update(dt: number, player: Vec2, time: number) {
-    const interior = this.world.interiorAt(player);
-    const k = 1 - Math.exp(-10 * dt);
-    let anyCut = new Set<string>();
+  /**
+   * Walls to drop for each room: its south row and east column (the sides facing the camera).
+   * Static per room, so walls only move when the player changes room, never while walking around.
+   */
+  private indexFrontWalls() {
+    for (const r of this.level.rooms) {
+      const set = new Set<number>();
+      this.occluders.forEach((o, i) => {
+        const tx = Math.floor(o.x);
+        const tz = Math.floor(o.z);
+        const south = tz === r.z + r.h && tx >= r.x - 1 && tx <= r.x + r.w;
+        const east = tx === r.x + r.w && tz >= r.z - 1 && tz <= r.z + r.h;
+        if (south || east) set.add(i);
+      });
+      this.frontWalls.set(r.id, set);
+    }
+  }
+
+  /**
+   * Indoors: drop the current room's camera-facing walls and fade the roof.
+   * Outdoors: nothing moves (the renderer draws a silhouette when the player is hidden).
+   */
+  update(dt: number, _player: Vec2, room: RoomDefinition | null, inBuilding: string | null, time: number) {
+    const k = 1 - Math.exp(-9 * dt);
+    const cutSet = room ? this.frontWalls.get(room.id) : undefined;
 
     for (let i = 0; i < this.occluders.length; i++) {
       const o = this.occluders[i];
-      const vx = o.x - player.x;
-      const vz = o.z - player.z;
-      const along = vx * CAMERA_DIR.x + vz * CAMERA_DIR.y; // >0 : between player and camera
-      const side = Math.abs(vx * CAMERA_PERP.x + vz * CAMERA_PERP.y);
-      let cut = false;
-      if (interior && o.interiorId === interior.id) {
-        cut = along > 0.2; // inside: drop every camera-side wall of this building
-      } else if (along > 0 && along < 14 && side < 2.2 + along * 0.25) {
-        cut = true; // outside: drop walls that stand between camera and player
-      }
-      if (cut && o.interiorId) anyCut.add(o.interiorId);
-      if (o.isProp) cut = false; // racks stay up (their LEDs live on them)
-      const target = cut ? Math.min(CUT_HEIGHT, o.full) : o.full;
+      const target = cutSet?.has(i) ? CUT_HEIGHT : o.full;
       if (Math.abs(o.current - target) > 0.001) {
         o.current += (target - o.current) * k;
+        if (Math.abs(o.current - target) < 0.002) o.current = target;
         this.tmp.position.set(o.x, 0, o.z);
         this.tmp.scale.set(1, o.current, 1);
         this.tmp.updateMatrix();
@@ -72,8 +80,7 @@ export class LevelMesh {
     }
 
     for (const r of this.roofs) {
-      const hide = interior?.id === r.id || anyCut.has(r.id);
-      const target = hide ? 0 : 1;
+      const target = inBuilding === r.id ? 0 : 1;
       r.mat.opacity += (target - r.mat.opacity) * k;
       r.mesh.visible = r.mat.opacity > 0.02;
     }
@@ -157,10 +164,10 @@ export class LevelMesh {
   private buildWalls(): THREE.InstancedMesh {
     const tiles: Occluder[] = [];
     this.forEachTile((ch, x, z) => {
-      if (ch !== '#' && ch !== 'R') return;
+      if (ch !== '#') return;
       const interior = this.world.interiorAt({ x: x + 0.5, z: z + 0.5 });
-      const full = ch === 'R' ? 2.2 : interior ? interior.wallHeight : 2.6;
-      tiles.push({ x: x + 0.5, z: z + 0.5, full, current: full, interiorId: interior?.id ?? null, isProp: ch === 'R' });
+      const full = interior ? interior.wallHeight : 2.6;
+      tiles.push({ x: x + 0.5, z: z + 0.5, full, current: full, interiorId: interior?.id ?? null });
     });
     // Unit box with its base at y=0 so scaling y changes height from the floor.
     const geo = new THREE.BoxGeometry(1, 1, 1);
@@ -175,9 +182,8 @@ export class LevelMesh {
       this.tmp.scale.set(1, t.full, 1);
       this.tmp.updateMatrix();
       mesh.setMatrixAt(i, this.tmp.matrix);
-      const isRack = this.world.tile(Math.floor(t.x), Math.floor(t.z)).char === 'R';
-      color.set(isRack ? PALETTE.rack : t.interiorId ? PALETTE.wallOuter : PALETTE.wallInner);
-      color.multiplyScalar(isRack ? 1 : 0.92 + rnd() * 0.12);
+      color.set(t.interiorId ? PALETTE.wallOuter : PALETTE.wallInner);
+      color.multiplyScalar(0.92 + rnd() * 0.12);
       mesh.setColorAt(i, color);
     });
     mesh.castShadow = true;
@@ -196,6 +202,9 @@ export class LevelMesh {
     const screenDim = emissive(0x3a6f8a, 0.6);
     const screenGhost = emissive(PALETTE.ghost, 1.6);
     const ledPositions: THREE.Vector3[] = [];
+    const rackMat = std(PALETTE.rack, 0.5, 0.5);
+    const shelfMat = std(0x3b3f3a, 0.8, 0.3);
+    const vendMat = std(0x1d2a38, 0.5, 0.4);
 
     this.forEachTile((ch, x, z) => {
       const cx = x + 0.5;
@@ -228,8 +237,28 @@ export class LevelMesh {
           this.group.add(mon);
         }
       }
+      if (ch === 'R' || ch === 'S' || ch === 'V') {
+        const h = ch === 'R' ? 2.2 : ch === 'S' ? 2.0 : 1.9;
+        const mat = ch === 'R' ? rackMat : ch === 'S' ? shelfMat : vendMat;
+        const body = new THREE.Mesh(new THREE.BoxGeometry(ch === 'V' ? 0.8 : 0.96, h, ch === 'V' ? 0.8 : 0.96), mat);
+        body.position.set(cx, h / 2, cz);
+        body.castShadow = body.receiveShadow = true;
+        this.group.add(body);
+        if (ch === 'S') {
+          for (let i = 1; i < 4; i++) {
+            const box = new THREE.Mesh(new THREE.BoxGeometry(0.5 + rnd() * 0.3, 0.3, 0.6), crateMat);
+            box.position.set(cx + (rnd() - 0.5) * 0.2, i * 0.5 + 0.15, cz);
+            this.group.add(box);
+          }
+        }
+        if (ch === 'V') {
+          const front = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 1.2), emissive(0x8fc4ff, 1.4));
+          front.position.set(cx - 0.41, 1.1, cz);
+          front.rotation.y = -Math.PI / 2;
+          this.group.add(front);
+        }
+      }
       if (ch === 'R') {
-        // Front-face LEDs (walls instancing already draws the rack body)
         for (let i = 0; i < 16; i++) {
           const side = i % 2 === 0 ? -0.505 : 0.505;
           ledPositions.push(new THREE.Vector3(cx + side, 0.35 + Math.floor(i / 2) * 0.22, cz - 0.3 + rnd() * 0.6));
@@ -257,7 +286,7 @@ export class LevelMesh {
 
   private buildFence() {
     const tex = chainLinkTexture();
-    const mat = new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.6, metalness: 0.6, color: 0x9aa4ae });
+    const mat = new THREE.MeshStandardMaterial({ map: tex, transparent: true, depthWrite: false, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.6, metalness: 0.6, color: 0x9aa4ae });
     const postMat = std(PALETTE.steel, 0.5, 0.6);
     const H = 2.4;
     this.forEachTile((ch, x, z) => {

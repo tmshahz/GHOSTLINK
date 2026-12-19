@@ -9,7 +9,8 @@
     "preview": "vite preview --host",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "log": "node scripts/agent-log.mjs"
   },
   "dependencies": {
     "qrcode": "^1.5.4",

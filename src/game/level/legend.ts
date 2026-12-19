@@ -14,6 +14,9 @@
  *   'A'  terminal desk   - low cover (Ghostlink access point sits here)
  *   'R'  server rack     - tall: blocks movement and sight
  *   'T'  vehicle         - tall: blocks movement and sight
+ *   'S'  shelf / cabinet - tall: blocks movement and sight
+ *   'V'  vending machine - tall: blocks movement and sight (glows)
+ *   'D'  door            - a door device sits here; walkable when unlocked, a wall when locked
  */
 
 export type Surface = 'asphalt' | 'concrete' | 'metal' | 'none';
@@ -53,7 +56,13 @@ export const LEGEND: Record<string, TileInfo> = {
   A: T('A', false, false, true, 'none', 0.9),
   R: T('R', false, true, false, 'none', 2.2),
   T: T('T', false, true, false, 'none', 2.4),
+  S: T('S', false, true, false, 'none', 2.0),
+  V: T('V', false, true, false, 'none', 1.9),
+  D: T('D', true, false, false, 'metal', 0),
 };
+
+/** What a 'D' tile becomes while its door is locked. */
+export const LOCKED_DOOR: TileInfo = T('D', false, true, false, 'metal', 3.2);
 
 export function tileInfo(char: string): TileInfo {
   return LEGEND[char] ?? LEGEND[' '];

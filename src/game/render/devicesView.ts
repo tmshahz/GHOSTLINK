@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three';
 import type { Simulation } from '../sim/simulation';
-import type { CameraRuntime, LightRuntime } from '../sim/types';
+import type { CameraRuntime, DoorRuntime, LightRuntime } from '../sim/types';
 import { coneGradientTexture, emissive, PALETTE, std } from './materials';
 
 interface LightVis {
@@ -27,6 +27,7 @@ export class DevicesView {
   private lights: LightVis[] = [];
   private cameras: CameraVis[] = [];
   private terminalGlow: { light: THREE.PointLight; id: string }[] = [];
+  private doors: { rt: DoorRuntime; slab: THREE.Mesh; led: THREE.MeshStandardMaterial; axis: 'x' | 'z'; base: THREE.Vector3; open: number }[] = [];
   private debug = false;
 
   constructor(private sim: Simulation) {
@@ -38,14 +39,26 @@ export class DevicesView {
       this.group.add(l);
       this.terminalGlow.push({ light: l, id: t.def.id });
     }
-    for (const d of sim.devices.doors) this.buildDoor(d.def.position, !!d.def.isExit);
+    for (const d of sim.devices.doors) {
+      if (d.def.isExit) this.buildDoor(d.def.position, true);
+      else this.buildSlidingDoor(d);
+    }
   }
 
   setDebug(on: boolean) {
     this.debug = on;
   }
 
-  update(time: number) {
+  update(time: number, dt = 1 / 60) {
+    for (const d of this.doors) {
+      const target = d.rt.locked ? 0 : 1;
+      d.open += (target - d.open) * Math.min(1, dt * 5);
+      const off = d.open * 0.92;
+      d.slab.position.copy(d.base);
+      if (d.axis === 'x') d.slab.position.x += off;
+      else d.slab.position.z += off;
+      d.led.emissive.setHex(d.rt.locked ? PALETTE.hostile : PALETTE.safe);
+    }
     for (const v of this.lights) {
       const { rt } = v;
       let k = rt.on ? 1 : 0;
@@ -117,7 +130,7 @@ export class DevicesView {
         this.group.add(tube);
         light = new THREE.PointLight(d.color, 1, r * 2.2, 1.6);
         light.position.copy(pos).add(new THREE.Vector3(0, -0.2, 0));
-        base = 26 * d.intensity * (r / 4) ** 2;
+        base = 40 * d.intensity * (r / 4) ** 2;
         break;
       }
       case 'desk': {
@@ -207,6 +220,34 @@ export class DevicesView {
     // Keep the debug cone yaw in sync with the head
     const sync = () => (coneHolder.rotation.y = head.rotation.y);
     debugCone.onBeforeRender = sync;
+  }
+
+  /** Steel door on a 'D' tile: closed when locked, slides into the wall when unlocked. */
+  private buildSlidingDoor(rt: DoorRuntime) {
+    const tx = Math.floor(rt.def.position.x);
+    const tz = Math.floor(rt.def.position.z);
+    const w = this.sim.world;
+    const horizontal = w.tile(tx - 1, tz).char === '#' || w.tile(tx + 1, tz).char === '#';
+    const slab = new THREE.Mesh(
+      new THREE.BoxGeometry(horizontal ? 0.98 : 0.14, 2.5, horizontal ? 0.14 : 0.98),
+      std(0x4a535c, 0.4, 0.6),
+    );
+    const base = new THREE.Vector3(tx + 0.5, 1.25, tz + 0.5);
+    slab.position.copy(base);
+    slab.castShadow = slab.receiveShadow = true;
+    const led = emissive(PALETTE.hostile, 2);
+    const ledMesh = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.05, 0.16), led);
+    ledMesh.position.set(0, 0.95, 0);
+    slab.add(ledMesh);
+    // Frame posts either side
+    const postMat = std(0x262c32, 0.6, 0.4);
+    for (const s of [-1, 1]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(horizontal ? 0.08 : 0.2, 2.6, horizontal ? 0.2 : 0.08), postMat);
+      post.position.set(tx + 0.5 + (horizontal ? s * 0.5 : 0), 1.3, tz + 0.5 + (horizontal ? 0 : s * 0.5));
+      this.group.add(post);
+    }
+    this.group.add(slab);
+    this.doors.push({ rt, slab, led, axis: horizontal ? 'x' : 'z', base, open: rt.locked ? 0 : 1 });
   }
 
   private buildDoor(p: { x: number; z: number }, isExit: boolean) {

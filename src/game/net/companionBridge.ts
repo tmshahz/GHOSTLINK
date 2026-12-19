@@ -53,6 +53,7 @@ export class CompanionBridge {
       height: this.sim.world.height,
       tiles: lvl.tiles,
       interiors: lvl.interiors.map(({ id, name, x, z, w, h }) => ({ id, name, x, z, w, h })),
+      rooms: lvl.rooms.map(({ id, name, x, z, w, h }) => ({ id, name, x, z, w, h })),
     };
     this.client.send({ type: 'MAP', map });
     this.client.send({ type: 'SESSION_STATE', state: this.sim.snapshot() });
@@ -78,6 +79,9 @@ export class CompanionBridge {
         break;
       case 'PHONE_RELEASED':
         this.sim.setUplink(false);
+        break;
+      case 'EQUIP_ITEM':
+        this.sim.equip(e.kind ?? null);
         break;
       case 'REQUEST_DEVICE_ACTION': {
         const r = this.sim.requestDeviceAction(String(e.deviceId), String(e.action));

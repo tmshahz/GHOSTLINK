@@ -5,8 +5,8 @@
  * Light is NOT here because it depends on device state; see Simulation.lightAt().
  */
 import type { Vec2 } from '../../shared/events';
-import { tileInfo, type TileInfo } from '../level/legend';
-import type { InteriorDefinition, LevelDefinition } from '../level/types';
+import { LOCKED_DOOR, tileInfo, type TileInfo } from '../level/legend';
+import type { InteriorDefinition, LevelDefinition, RoomDefinition } from '../level/types';
 
 export interface LineOfSightOptions {
   /** True when the target is crouched: low cover (crates, desks) then blocks the line. */
@@ -17,6 +17,8 @@ export class World {
   readonly width: number;
   readonly height: number;
   private grid: TileInfo[];
+  /** Dynamic tile overrides (locked doors). Key = tz * width + tx. */
+  private overrides = new Map<number, TileInfo>();
 
   constructor(readonly level: LevelDefinition) {
     this.height = level.tiles.length;
@@ -29,7 +31,15 @@ export class World {
 
   tile(tx: number, tz: number): TileInfo {
     if (tx < 0 || tz < 0 || tx >= this.width || tz >= this.height) return tileInfo(' ');
-    return this.grid[tz * this.width + tx];
+    const i = tz * this.width + tx;
+    return this.overrides.get(i) ?? this.grid[i];
+  }
+
+  /** Lock (wall) or unlock (walkable) the door on a 'D' tile. */
+  setDoorLocked(p: Vec2, locked: boolean): void {
+    const i = Math.floor(p.z) * this.width + Math.floor(p.x);
+    if (locked) this.overrides.set(i, LOCKED_DOOR);
+    else this.overrides.delete(i);
   }
 
   tileAt(p: Vec2): TileInfo {
@@ -42,6 +52,13 @@ export class World {
 
   interiorAt(p: Vec2): InteriorDefinition | null {
     for (const r of this.level.interiors) {
+      if (p.x >= r.x && p.x < r.x + r.w && p.z >= r.z && p.z < r.z + r.h) return r;
+    }
+    return null;
+  }
+
+  roomAt(p: Vec2): RoomDefinition | null {
+    for (const r of this.level.rooms) {
       if (p.x >= r.x && p.x < r.x + r.w && p.z >= r.z && p.z < r.z + r.h) return r;
     }
     return null;

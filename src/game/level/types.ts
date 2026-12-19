@@ -1,4 +1,4 @@
-import type { DeviceType, NetworkZoneId, Vec2 } from '../../shared/events';
+import type { DeviceType, ItemKind, NetworkZoneId, Vec2 } from '../../shared/events';
 
 /** Axis-aligned rectangle on the ground plane, in tiles/metres. */
 export interface Rect {
@@ -13,6 +13,21 @@ export interface InteriorDefinition extends Rect {
   name: string;
   /** Wall height for this building, metres. */
   wallHeight: number;
+}
+
+/** A room inside a building. Used for wall cutaway, phone map labels and AI search areas. */
+export interface RoomDefinition extends Rect {
+  id: string;
+  name: string;
+  building: string;
+}
+
+export interface ItemPickup {
+  id: string;
+  kind: ItemKind;
+  position: Vec2;
+  /** Rounds / charges granted. Defaults to 1. */
+  amount?: number;
 }
 
 interface DeviceBase {
@@ -95,11 +110,18 @@ export interface LevelDefinition {
   objective: string;
   /** ASCII map, one string per row (z), one char per tile (x). See legend.ts. */
   tiles: string[];
+  /** Buildings (roof + wall height). */
   interiors: InteriorDefinition[];
+  /** Rooms inside buildings (floor rectangles, walls excluded). */
+  rooms: RoomDefinition[];
   /** Base light 0..1 when no fixture reaches a point. */
   ambient: { outdoor: number; indoor: number };
   devices: DeviceDefinition[];
   guards: GuardDefinition[];
+  /** Items lying in the level. */
+  items: ItemPickup[];
+  /** What the operative carries at the start. */
+  startingLoadout: { kind: ItemKind; amount: number }[];
   /** Zones Ghostlink controls at mission start (the handler pre-compromised them). */
   startingZones: NetworkZoneId[];
 }

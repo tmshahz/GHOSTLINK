@@ -1,7 +1,8 @@
 /**
  * Keyboard input -> world-space SimInput (camera-relative WASD).
- *   WASD / arrows  move      Shift  sprint      C  crouch (toggle)
- *   E  interact (reserved)   `  debug overlay   P  desktop phone fallback
+ *   WASD / arrows  move      Shift  sprint      C  crouch (toggle)      F  flashlight
+ *   1-3 / Q  equip / cycle kit     left click  use equipped item at the cursor
+ *   `  debug overlay   P  desktop phone fallback
  */
 import type { SimInput } from './sim/simulation';
 import { SCREEN_RIGHT, SCREEN_UP } from './render/cameraRig';
@@ -10,6 +11,9 @@ export class Input {
   private down = new Set<string>();
   private crouch = false;
   private pressed = new Set<string>();
+  /** Pointer in normalised device coords (-1..1), or null if outside the window. */
+  pointer: { x: number; y: number } | null = null;
+  private clicked = false;
 
   constructor() {
     window.addEventListener('keydown', (e) => {
@@ -21,6 +25,13 @@ export class Input {
     });
     window.addEventListener('keyup', (e) => this.down.delete(e.code));
     window.addEventListener('blur', () => this.down.clear());
+    window.addEventListener('pointermove', (e) => {
+      this.pointer = { x: (e.clientX / window.innerWidth) * 2 - 1, y: -(e.clientY / window.innerHeight) * 2 + 1 };
+    });
+    window.addEventListener('pointerleave', () => (this.pointer = null));
+    window.addEventListener('pointerdown', (e) => {
+      if (e.button === 0 && e.target instanceof HTMLCanvasElement) this.clicked = true;
+    });
   }
 
   /** True once per key press. */
@@ -28,6 +39,13 @@ export class Input {
     const had = this.pressed.has(code);
     this.pressed.delete(code);
     return had;
+  }
+
+  /** True once per left click on the game canvas. */
+  consumeClick(): boolean {
+    const c = this.clicked;
+    this.clicked = false;
+    return c;
   }
 
   clearPressed() {

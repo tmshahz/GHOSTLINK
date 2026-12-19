@@ -9,7 +9,7 @@
  *  - Change this file deliberately: both apps depend on it. Bump PROTOCOL_VERSION on breaking changes.
  */
 
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 export interface Vec2 {
   x: number;
@@ -21,6 +21,15 @@ export type Stance = 'stand' | 'crouch';
 export type AlertLevel = 0 | 1 | 2 | 3;
 export type DeviceType = 'camera' | 'door' | 'light' | 'terminal' | 'sensor';
 export type MissionStatus = 'briefing' | 'active' | 'complete' | 'failed';
+export type ItemKind = 'tranq-pistol' | 'tranq-darts' | 'noise-maker' | 'emp';
+
+/** One entry of the operative's kit. 'tranq-darts' pickups are added to the pistol's count. */
+export interface InventoryItem {
+  kind: ItemKind;
+  name: string;
+  /** Rounds (pistol) or charges (gadgets). */
+  count: number;
+}
 
 /** Static facility layout, sent once when the phone links (and again on reconnect). */
 export interface MapSnapshot {
@@ -31,6 +40,8 @@ export interface MapSnapshot {
   /** ASCII rows, same legend as the level file (see src/game/level/legend.ts). */
   tiles: string[];
   interiors: { id: string; name: string; x: number; z: number; w: number; h: number }[];
+  /** Rooms (floor rectangles) for labels. */
+  rooms: { id: string; name: string; x: number; z: number; w: number; h: number }[];
 }
 
 export interface DeviceSnapshot {
@@ -70,6 +81,12 @@ export interface CompanionSnapshot {
     uplink: boolean;
     /** Access point (terminal device id) the operative is close enough to use, or null. */
     accessPoint: string | null;
+    /** Room id the operative is in, or null outdoors. */
+    room: string | null;
+    /** Personal flashlight on (makes the operative easier to see). */
+    flashlight: boolean;
+    inventory: InventoryItem[];
+    equipped: ItemKind | null;
   };
   alertLevel: AlertLevel;
   /** Network trace 0..100. */
@@ -112,6 +129,8 @@ export type CompanionToGameEvent =
   | { type: 'HELLO'; protocol: number }
   | { type: 'PHONE_ENGAGED'; mode: 'map' | 'hack' | 'device' }
   | { type: 'PHONE_RELEASED' }
+  /** Choose the item the operative holds (null = hands free). */
+  | { type: 'EQUIP_ITEM'; kind: ItemKind | null }
   | { type: 'REQUEST_DEVICE_ACTION'; requestId: string; deviceId: string; action: string }
   | {
       type: 'HACK_COMPLETED';

@@ -10,7 +10,7 @@ Short record of choices made while building, with the reason. Newest last. Brief
 | 4 | Dev relay runs inside the Vite server (`/relay` WebSocket). Phone and laptop must share Wi-Fi. Production will swap `relayClient.ts` for a hosted realtime service (Supabase Realtime). | No accounts or setup to start playing. The client class is the only thing that changes. |
 | 5 | Movement: WASD relative to the camera. (§33 Q3) | Most direct feel for a stealth game; matches the fixed iso camera. |
 | 6 | Camera: orthographic, fixed 45° yaw, follows the player, mouse-wheel zoom 5–11. No rotation yet. (§33 Q1, Q2) | Readable and simple. Revisit after the 3-room build. |
-| 7 | Occlusion: walls between camera and player drop to 0.4 m and roofs fade when the player is inside (or behind) a building. | Lets the camera move between the outdoor yard and the indoor rooms without hiding the player. |
+| 7 | ~~Occlusion: walls between camera and player drop to 0.4 m~~ → superseded by #16. | |
 | 8 | Gameplay light is authored: ambient (outdoor 0.18 / indoor 0.06) plus radial fixtures, occluded by walls. (§33 Q9) | Predictable and fair; close enough to the rendered lights. |
 | 9 | Uplink (phone engaged for a hack/device command): operative can't move, world runs at 25%. (§33 Q4, Q5) | Brief §8.3. Tunable in `UPLINK_TIME_SCALE`. |
 | 10 | If the phone disconnects during an uplink, the uplink ends and that hack is lost. (§33 Q12) | Never leave the player frozen. |
@@ -19,3 +19,8 @@ Short record of choices made while building, with the reason. Newest last. Brief
 | 13 | Hack results: clean disables the camera for 25 s, noisy 15 s, partial 8 s; failed breaches raise alert 1. Trace decays 0.4/s; 100 trace raises alert 2. | First pass; tune in playtests. |
 | 14 | First slice has no firearms: sneaking, distraction and (later) one rear takedown. (§33 Q7) | Brief §19. |
 | 15 | Phone map is north-up (the desktop camera looks north-west). | Standard for tactical maps. Revisit if it confuses players. |
+| 16 | Wall cutaway is per room: only the current room's south and east walls drop (to 0.35 m), and the roof fades while you're in the building. Outdoors nothing drops; a cyan see-through silhouette shows the operative when hidden. | Owner saw walls popping up and down while running. Static per-room sets mean walls only move when you change room. |
+| 17 | Darker baseline: gameplay ambient outdoor 0.10 / indoor 0.03; render hemisphere 1.15, ambient 0.35, moon 0.9, exposure 1.55. Personal flashlight (F) helps you see but makes you visible. | Owner: "you really need the light." Light becomes a resource and a risk. |
+| 18 | Kit: pickups by walking over them; 1–3 / Q to equip, phone `EQUIP_ITEM`, click to use at the mouse point. Tranq darts merge into the pistol's count. Using items is Codex's `ItemSystem`. | Sim owns ownership/counts; behaviour lives with the AI it affects. |
+| 19 | Doors (`D` tiles) are walls while locked and open when unlocked; locking is refused if someone stands in the doorway. | Simple, readable, no physics. |
+| 20 | Agent coordination lives in `agents/` (board, cards, reports, append-only log via `npm run log`). | One place everyone can see who did what and when. |

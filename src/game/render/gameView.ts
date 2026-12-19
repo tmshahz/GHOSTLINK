@@ -7,6 +7,7 @@ import { Atmosphere } from './atmosphere';
 import { CameraRig } from './cameraRig';
 import { GuardView, PlayerView } from './characters';
 import { DevicesView } from './devicesView';
+import { ItemsView } from './itemsView';
 import { LevelMesh } from './levelMesh';
 import { PALETTE } from './materials';
 
@@ -20,6 +21,8 @@ export class GameView {
   private level: LevelMesh;
   private devices: DevicesView;
   private atmosphere: Atmosphere;
+  private itemsView: ItemsView;
+  private xray: THREE.MeshBasicMaterial;
   private player: PlayerView;
   private guards: GuardView[];
   private guardCones: THREE.Mesh[] = [];
@@ -34,7 +37,8 @@ export class GameView {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.9;
+    this.renderer.toneMappingExposure = 1.55;
+    this.renderer.autoClear = false;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     container.appendChild(this.renderer.domElement);
 
@@ -43,9 +47,9 @@ export class GameView {
     this.scene.fog = this.fog;
 
     // Night base light: cold moon + faint sky bounce. Fixtures do the rest.
-    this.scene.add(new THREE.HemisphereLight(0x4a6280, 0x141a20, 3.2));
-    this.scene.add(new THREE.AmbientLight(0x22303f, 1.6));
-    this.moon = new THREE.DirectionalLight(0x9db4e0, 2.4);
+    this.scene.add(new THREE.HemisphereLight(0x3d5574, 0x0d1116, 1.15));
+    this.scene.add(new THREE.AmbientLight(0x1a2532, 0.35));
+    this.moon = new THREE.DirectionalLight(0x9db4e0, 0.9);
     this.moon.position.set(-18, 30, 10);
     this.moon.castShadow = true;
     this.moon.shadow.mapSize.set(2048, 2048);
@@ -67,7 +71,19 @@ export class GameView {
     this.devices = new DevicesView(sim);
     this.atmosphere = new Atmosphere(sim.world);
     this.player = new PlayerView();
-    this.guards = sim.guards.guards.map((_, i) => new GuardView(i === 0));
+    this.itemsView = new ItemsView(sim);
+    this.scene.add(this.itemsView.group);
+    // See-through silhouette: the operative's meshes also live on layer 1 and are drawn a
+    // second time only where something hides them (depth test reversed).
+    this.player.rig.root.traverse((o) => o instanceof THREE.Mesh && !o.userData.noXray && o.layers.enable(1));
+    this.xray = new THREE.MeshBasicMaterial({
+      color: PALETTE.ghost,
+      transparent: true,
+      opacity: 0.24,
+      depthFunc: THREE.GreaterDepth,
+      depthWrite: false,
+    });
+    this.guards = sim.guards.guards.map((_, i) => new GuardView(i < 2));
     this.scene.add(this.level.group, this.devices.group, this.atmosphere.group, this.player.rig.root);
     for (const g of this.guards) this.scene.add(g.rig.root);
 
@@ -104,8 +120,11 @@ export class GameView {
         cone.rotation.y = -g.facing;
       }
     });
-    this.devices.update(time);
-    this.level.update(dt, p.position, time);
+    this.devices.update(time, dt);
+    this.itemsView.update(time);
+    const room = p.room ? this.sim.level.rooms.find((r) => r.id === p.room) ?? null : null;
+    const building = this.sim.world.interiorAt(p.position)?.id ?? (room ? room.building : null);
+    this.level.update(dt, p.position, room, building, time);
     const indoor = this.sim.world.isIndoor(p.position);
     this.atmosphere.update(dt, time, indoor);
     const f = indoor ? FOG_INDOOR : FOG_OUTDOOR;
@@ -114,7 +133,21 @@ export class GameView {
     this.fog.far += (f.far - this.fog.far) * k;
 
     this.rig.update(dt, p.position, p.velocity, this.size);
-    this.renderer.render(this.scene, this.rig.camera);
+    const cam = this.rig.camera;
+    this.renderer.clear();
+    this.renderer.render(this.scene, cam);
+
+    // Silhouette pass (no clear, no background, no shadow update)
+    const bg = this.scene.background;
+    this.scene.background = null;
+    this.scene.overrideMaterial = this.xray;
+    this.renderer.shadowMap.autoUpdate = false;
+    cam.layers.set(1);
+    this.renderer.render(this.scene, cam);
+    cam.layers.set(0);
+    this.renderer.shadowMap.autoUpdate = true;
+    this.scene.overrideMaterial = null;
+    this.scene.background = bg;
   }
 
   private resize() {

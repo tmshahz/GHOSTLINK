@@ -21,6 +21,8 @@ export class Overlay {
   private uplink = $('#uplink');
   private end = $('#end');
   private debugEl = $('#debug');
+  private kit = $('#kit');
+  private kitTimer = 0;
   private fallback = $('#fallback');
   private fallbackFrame = $<HTMLIFrameElement>('#fallback-frame');
   private networkBase: string | null = null;
@@ -77,6 +79,14 @@ export class Overlay {
   setSubtitle(text: string | null) {
     this.subtitle.hidden = !text;
     if (text) this.subtitle.textContent = text;
+  }
+
+  /** Brief item-selection indicator, fades after a moment. */
+  flashKit(text: string) {
+    this.kit.textContent = text;
+    this.kit.classList.add('on');
+    clearTimeout(this.kitTimer);
+    this.kitTimer = window.setTimeout(() => this.kit.classList.remove('on'), 2200);
   }
 
   setUplink(on: boolean) {

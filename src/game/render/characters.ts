@@ -80,6 +80,8 @@ export class PlayerView {
   private ghostLight: THREE.PointLight;
   private ghostStrip: THREE.MeshStandardMaterial;
   private phone: THREE.Mesh;
+  private torch: THREE.SpotLight;
+  private torchBeam: THREE.Mesh;
 
   constructor() {
     this.rig = buildRig({ torso: PALETTE.operative, limbs: 0x101215, head: 0x1a1e23 });
@@ -102,6 +104,29 @@ export class PlayerView {
     this.ghostLight = new THREE.PointLight(PALETTE.ghost, 1.2, 3, 2);
     this.ghostLight.position.set(0, 1.2, 0);
     this.rig.root.add(this.ghostLight);
+
+    // Personal flashlight (F). Cold white, narrow, casts shadows.
+    this.torch = new THREE.SpotLight(0xe8f1ff, 40, 11, 0.45, 0.5, 1.4);
+    this.torch.position.set(0.3, 1.3, -0.12);
+    this.torch.castShadow = true;
+    this.torch.shadow.mapSize.set(512, 512);
+    this.torch.shadow.bias = -0.002;
+    const t = new THREE.Object3D();
+    t.position.set(4, 0, -0.12);
+    this.rig.body.add(this.torch, t);
+    this.torch.target = t;
+    this.torch.visible = false;
+    const coneGeo = new THREE.ConeGeometry(1.35, 4.5, 18, 1, true);
+    coneGeo.translate(0, -2.25, 0);
+    coneGeo.rotateZ(Math.PI / 2 - 0.22);
+    this.torchBeam = new THREE.Mesh(
+      coneGeo,
+      new THREE.MeshBasicMaterial({ color: 0xe8f1ff, map: coneGradientTexture(), transparent: true, opacity: 0.07, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }),
+    );
+    this.torchBeam.position.copy(this.torch.position);
+    this.torchBeam.userData.noXray = true;
+    this.torchBeam.visible = false;
+    this.rig.body.add(this.torchBeam);
   }
 
   update(p: PlayerState, dt: number, time: number) {
@@ -121,6 +146,7 @@ export class PlayerView {
       this.ghostLight.distance = 3;
     }
     this.ghostStrip.emissiveIntensity = p.uplink ? 2.4 : 1.0 + Math.sin(time * 1.5) * 0.2;
+    this.torch.visible = this.torchBeam.visible = p.flashlight && !p.uplink;
   }
 }
 

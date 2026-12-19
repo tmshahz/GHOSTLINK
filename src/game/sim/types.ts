@@ -2,7 +2,7 @@
  * Runtime simulation types shared by the sim core, the AI/stealth systems and the renderer.
  * Angle convention: radians, direction = (cos a, sin a) in (x, z). See shared/events.ts.
  */
-import type { AlertLevel, MissionStatus, NetworkZoneId, Stance, Vec2 } from '../../shared/events';
+import type { AlertLevel, InventoryItem, ItemKind, MissionStatus, NetworkZoneId, Stance, Vec2 } from '../../shared/events';
 import type { CameraDevice, DeviceDefinition, DoorDevice, LightDevice, TerminalDevice } from '../level/types';
 import type { World } from './world';
 
@@ -20,6 +20,12 @@ export interface PlayerState {
   /** Terminal id in range, or null. */
   accessPoint: string | null;
   radius: number;
+  /** Room id (null outdoors or in a doorway). */
+  room: string | null;
+  /** Personal flashlight. Lights the way, but a lit operative is easy to see (perception should treat light >= 0.6). */
+  flashlight: boolean;
+  inventory: InventoryItem[];
+  equipped: ItemKind | null;
 }
 
 export interface GuardState {
@@ -110,6 +116,10 @@ export interface SimContext {
   /** Zones Ghostlink controls. */
   zones: ReadonlySet<NetworkZoneId>;
   emitSound(e: Omit<SoundEvent, 'time'>): void;
+  /** Current guard states (read-only view; the guard system owns them). */
+  guards: readonly GuardState[];
+  /** Short line for the phone's comms feed. */
+  say(from: 'handler' | 'system' | 'intercept', text: string): void;
 }
 
 /** Implemented in src/game/ai (Codex lane). */

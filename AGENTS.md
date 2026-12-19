@@ -1,6 +1,6 @@
 # Ghostlink: agent guide
 
-Read this first. Then read the parts of `docs/GHOSTLINK_MASTER_BRIEF.md` your task points to. The brief is the source of truth for the *experience*; this file is the source of truth for *how the code is organised*.
+Read this first, then `agents/README.md` (how tasks, reports and the log work), then your task card in `agents/tasks/`, then the parts of `docs/GHOSTLINK_MASTER_BRIEF.md` it points to. The brief is the source of truth for the *experience*; this file is the source of truth for *how the code is organised*.
 
 Ghostlink is a browser stealth game. The **laptop** runs the 3D world (Three.js). The player's **phone** runs the Ghostlink companion (React) and talks to the laptop through a small **relay**. The laptop is authoritative: the phone only displays state and *requests* actions.
 
@@ -12,9 +12,10 @@ npm run dev        # game at http://localhost:5173, phone at /phone.html, relay 
 npm test           # vitest (headless: sim, AI, relay)
 npm run typecheck  # tsc --noEmit
 npm run build      # typecheck + production build
+npm run log -- <agent> <task> "<message>"   # append to agents/LOG.md
 ```
 
-`npm run dev` binds to the LAN (`--host`), so a phone on the same Wi-Fi can scan the QR code on the game screen. In the game: **Enter** starts, **WASD** moves (camera-relative), **Shift** sprints, **C** crouches, **P** opens the desktop phone fallback, **`** shows the debug overlay (guard moods, light level, sounds, vision cones). `window.ghostlink` exposes `{ sim, view, bridge }` in the console.
+`npm run dev` binds to the LAN (`--host`), so a phone on the same Wi-Fi can scan the QR code on the game screen. In the game: **Enter** starts, **WASD** moves (camera-relative), **Shift** sprints, **C** crouches, **F** flashlight, **1–3 / Q** equip, **left click** uses the item at the cursor, **P** opens the desktop phone fallback, **`** shows the debug overlay (guard moods, light level, sounds, room, kit, vision cones). `window.ghostlink` exposes `{ sim, view, bridge }` in the console.
 
 ## Architecture
 
@@ -28,18 +29,21 @@ src/shared/                      THE CONTRACT: used by game and phone
   relayProtocol.ts               envelope spoken with the relay
   relayClient.ts                 browser WebSocket client (swap for Supabase later, keep the surface)
 src/game/
-  level/                         data: ASCII tile map + devices + guards (legend.ts explains tiles)
+  level/                         data: annex.ts = ASCII tile map + rooms + devices + guards + items (legend.ts explains tiles)
   sim/                           HEADLESS authoritative simulation (no Three.js, no DOM)
-    world.ts                     grid collision, line of sight, indoor/outdoor
-    simulation.ts                player, devices, light, trace, zones, phone requests, snapshots
+    world.ts                     grid collision, line of sight, rooms, indoor/outdoor, lockable doors
+    simulation.ts                player, kit/pickups, devices, doors, light, trace, zones, phone requests, snapshots
     types.ts                     runtime types + GuardSystem / StealthSystem interfaces
   ai/                            guard brain (implements GuardSystem)
   stealth/                       perception, security cameras, Ghostlink tracking (implements StealthSystem)
+  items/                         using kit items: tranq pistol, noise-maker, EMP (implements ItemSystem)
   render/                        Three.js view: reads the sim, never writes it
   net/companionBridge.ts         hosts the relay room, sends snapshots, validates phone requests
   ui/overlay.ts                  minimal desktop DOM (pairing, prompts, subtitles, end screens)
 src/phone/                       React companion
   useGhostlink.ts                the only phone code that talks to the relay
+  hacking/SignalWeave.tsx        the hacking minigame (fixed props interface)
+agents/                          task board, task cards, reports, timeline (see agents/README.md)
 ```
 
 **Data flow:** `input -> Simulation.step()` at a fixed 60 Hz (scaled by `timeScale`, which is 0.25 while uplinked) -> `GameView.render()` reads state. `CompanionBridge` sends `SESSION_STATE` 5×/s plus discrete events. The phone sends requests, and the sim validates them (`requestDeviceAction`, `completeHack`).
@@ -55,17 +59,16 @@ src/phone/                       React companion
 
 ## Lanes: who owns what
 
-Several agents work in parallel. **Only edit files in your lane.** If you need something outside it, say so in your report instead of editing.
+Several agents work in parallel. **Only edit files in your lane.** Your task card names it exactly. If you need something outside your lane, write it in your report instead of editing.
 
-| Lane | Owner | Files |
+| Lane | Usual owner | Files |
 |---|---|---|
-| Foundation, rendering, integration | Claude Code | `src/game/render/**`, `src/game/net/**`, `src/game/ui/**`, `src/game/main.ts`, `src/game/input.ts`, `server/**`, `src/shared/**`, `src/game/level/**` |
-| Guard brain, perception, cameras, tracking | Codex | `src/game/ai/**`, `src/game/stealth/**` (+ small additive edits to `src/game/sim/types.ts` / `simulation.ts` when needed, listed in your report) |
-| Phone companion UI + Signal Weave | Cursor | `src/phone/**`, `phone.html` |
+| Foundation, level design, rendering, integration, contract | Claude Code | `src/shared/**`, `src/game/level/**`, `src/game/render/**`, `src/game/sim/**`, `src/game/net/**`, `src/game/ui/**`, `src/game/main.ts`, `src/game/input.ts`, `server/**` |
+| Guard brain, perception, cameras, tracking, item use | Codex | `src/game/ai/**`, `src/game/stealth/**`, `src/game/items/**` |
+| Phone companion UI | Grok (Cursor) | `src/phone/**` except `src/phone/hacking/**`, `phone.html` |
+| Signal Weave minigame | Grok (Cursor) | `src/phone/hacking/**` |
 
-Changes to `src/shared/events.ts` (the contract) go through Claude Code.
-
-Each task has a card in `docs/tasks/`. Work on the branch the card names, keep `npm test` and `npm run typecheck` green, and end with a short report: what changed, how to try it, what you were unsure about.
+Changes to `src/shared/events.ts` (the contract) go through Claude Code. Claude Code merges every branch into `main`.
 
 ## Decisions so far
 

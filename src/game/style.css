@@ -241,3 +241,19 @@ body {
   height: 100%;
   border: 0;
 }
+
+#kit {
+  position: fixed;
+  left: 22px;
+  bottom: 22px;
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  color: var(--ghost);
+  text-transform: uppercase;
+  opacity: 0;
+  transition: opacity 0.4s;
+  text-shadow: 0 0 10px var(--ghost-dim);
+}
+#kit.on {
+  opacity: 1;
+}

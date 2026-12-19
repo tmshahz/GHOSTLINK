@@ -3,9 +3,10 @@ description: Ghostlink project rules (always on)
 alwaysApply: true
 ---
 
-Before changing anything, read `AGENTS.md` (architecture, commands, lanes) and the task card you were given in `docs/tasks/`.
+Before changing anything, read `AGENTS.md` (architecture, commands, lanes), `agents/README.md` (how tasks, reports and the log work) and the task card you were given in `agents/tasks/`.
 
-- In Cursor you normally work in the **phone lane**: `src/phone/**` and `phone.html`. Don't edit the game, the relay or `src/shared/**`; if you need a contract change, write it in your report.
+- Edit only the files your task card's **Lane** lists. Several agents run at once; overlapping edits break their work. If you need a change elsewhere (e.g. the contract in `src/shared/**`), write it in your report.
+- Log start and finish: `npm run log -- grok <task> "<message>"`. Write your report to `agents/reports/` before you finish.
 - The phone never decides game outcomes. It sends `CompanionToGameEvent`s from `src/shared/events.ts` and shows the `GameToCompanionEvent`s it receives, all through `useGhostlink`.
 - Visual language: near-black panels, monospace, cyan `#2ad4ff` = Ghostlink-controlled, red = hostile/alarm, amber = unstable, green = safe (sparingly). Use icons or patterns alongside colour.
 - Phone-first: portrait, one thumb, tap targets ≥ 44px, works in iOS Safari and Android Chrome.

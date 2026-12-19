@@ -3,7 +3,7 @@
  *
  * This is a PLACEHOLDER so the Step 0 build has a moving guard: it walks the authored
  * route and never notices anything. Replace it with the real guard brain described in
- * docs/tasks/codex-01-guard-brain.md. Keep the exported signature.
+ * agents/tasks/003-codex-guard-brain-and-items.md. Keep the exported signature.
  */
 import type { LevelDefinition } from '../level/types';
 import type { GuardState, GuardSystem, SimContext } from '../sim/types';

@@ -8,11 +8,13 @@ import type {
   CompanionSnapshot,
   DeviceSnapshot,
   HackResult,
+  ItemKind,
   NetworkZoneId,
   Vec2,
 } from '../../shared/events';
 import { createGuardSystem } from '../ai';
-import type { LevelDefinition } from '../level/types';
+import { createItemSystem, type ItemSystem } from '../items';
+import type { ItemPickup, LevelDefinition } from '../level/types';
 import { createStealthSystem } from '../stealth';
 import type {
   CameraRuntime,
@@ -34,6 +36,25 @@ export interface SimInput {
   move: Vec2;
   sprint: boolean;
   crouch: boolean;
+  /** World point under the mouse (ground plane), or null. */
+  aim?: Vec2 | null;
+  /** Use the equipped item this step (set for one step per click). */
+  use?: boolean;
+}
+
+export const ITEM_NAMES: Record<ItemKind, string> = {
+  'tranq-pistol': 'Tranquilizer pistol',
+  'tranq-darts': 'Tranq darts',
+  'noise-maker': 'Noise-maker',
+  'emp': 'EMP charge',
+};
+/** Order items appear in the kit (keys 1-3). */
+export const ITEM_ORDER: ItemKind[] = ['tranq-pistol', 'noise-maker', 'emp'];
+const PICKUP_RADIUS = 0.8;
+
+export interface PickupRuntime {
+  def: ItemPickup;
+  taken: boolean;
 }
 
 export const PLAYER_SPEED = { walk: 2.8, crouch: 1.4, sprint: 5.0 };
@@ -57,6 +78,10 @@ export class Simulation {
   readonly devices: DeviceRegistry;
   readonly guards: GuardSystem;
   readonly stealth: StealthSystem;
+  readonly items: ItemSystem;
+  readonly pickups: PickupRuntime[];
+  /** Darts picked up before the pistol. */
+  private spareDarts = 0;
   readonly zones = new Set<NetworkZoneId>();
   readonly comms: CommsMessage[] = [];
   time = 0;
@@ -83,11 +108,19 @@ export class Simulation {
       uplink: false,
       accessPoint: null,
       radius: 0.3,
+      room: null,
+      flashlight: false,
+      inventory: [],
+      equipped: null,
     };
     this.devices = buildDevices(level);
+    for (const d of this.devices.doors) if (!d.def.isExit) this.world.setDoorLocked(d.def.position, d.locked);
     level.startingZones.forEach((z) => this.zones.add(z));
+    for (const l of level.startingLoadout) this.addItem(l.kind, l.amount);
+    this.pickups = level.items.map((def) => ({ def, taken: false }));
     this.guards = createGuardSystem(level);
     this.stealth = createStealthSystem(level);
+    this.items = createItemSystem(level);
     this.say('handler', 'Utilities net is ours: yard and bay lights answer to you. The exit camera is on the security net. Find a terminal.');
   }
 
@@ -112,6 +145,17 @@ export class Simulation {
     this.updateDevices(dt);
 
     const ctx = this.context();
+    if (input.use && this.player.equipped && !this.player.uplink) {
+      const item = this.player.inventory.find((i) => i.kind === this.player.equipped);
+      if (item && item.count > 0 && this.items.use({ kind: item.kind, aim: input.aim ?? null }, ctx)) {
+        item.count--;
+        if (item.count <= 0 && item.kind !== 'tranq-pistol') {
+          this.player.inventory = this.player.inventory.filter((i) => i !== item);
+          this.player.equipped = null;
+        }
+      }
+    }
+    this.items.update(dt, ctx);
     this.guards.update(dt, ctx);
     this.stealth.update(dt, ctx, this.guards.guards);
 
@@ -148,6 +192,9 @@ export class Simulation {
         return ['toggle'];
       case 'camera':
         return (rt as CameraRuntime).mode === 'online' ? ['disable'] : [];
+      case 'door':
+        if (def.isExit) return [];
+        return (rt as DoorRuntime).locked ? ['unlock'] : ['lock'];
       default:
         return [];
     }
@@ -172,6 +219,16 @@ export class Simulation {
       const l = rt as LightRuntime;
       l.on = !l.on;
       l.sinceToggle = 0;
+      this.addTrace(LIGHT_TOGGLE_TRACE);
+      return { accepted: true };
+    }
+    if (rt.def.type === 'door') {
+      const d = rt as DoorRuntime;
+      const wantLocked = action === 'lock';
+      // Never lock a door on top of someone.
+      if (wantLocked && this.occupied(d.def.position)) return { accepted: false, reason: 'doorway-blocked' };
+      d.locked = wantLocked;
+      this.world.setDoorLocked(d.def.position, d.locked);
       this.addTrace(LIGHT_TOGGLE_TRACE);
       return { accepted: true };
     }
@@ -214,6 +271,70 @@ export class Simulation {
   }
 
   // -------------------------------------------------------------------------
+  // Kit
+  // -------------------------------------------------------------------------
+
+  toggleFlashlight(): void {
+    if (this.mission.status === 'active') this.player.flashlight = !this.player.flashlight;
+  }
+
+  /** Equip an item kind (or null for hands free). Ignored if not carried. */
+  equip(kind: ItemKind | null): void {
+    if (kind === null || this.player.inventory.some((i) => i.kind === kind)) this.player.equipped = kind;
+  }
+
+  /** Cycle through carried items, then hands free. */
+  cycleEquip(): void {
+    const kinds = this.player.inventory.map((i) => i.kind);
+    if (!kinds.length) return;
+    const i = this.player.equipped ? kinds.indexOf(this.player.equipped) : -1;
+    this.player.equipped = i + 1 < kinds.length ? kinds[i + 1] : null;
+  }
+
+  private addItem(kind: ItemKind, amount: number) {
+    if (kind === 'tranq-darts') {
+      const pistol = this.player.inventory.find((i) => i.kind === 'tranq-pistol');
+      if (pistol) pistol.count += amount;
+      else this.spareDarts += amount;
+      return;
+    }
+    let item = this.player.inventory.find((i) => i.kind === kind);
+    if (!item) {
+      item = { kind, name: ITEM_NAMES[kind], count: 0 };
+      this.player.inventory.push(item);
+      this.player.inventory.sort((a, b) => ITEM_ORDER.indexOf(a.kind) - ITEM_ORDER.indexOf(b.kind));
+    }
+    item.count += amount;
+    if (kind === 'tranq-pistol') {
+      item.count += this.spareDarts;
+      this.spareDarts = 0;
+    }
+  }
+
+  private updatePickups() {
+    const p = this.player.position;
+    for (const pk of this.pickups) {
+      if (pk.taken) continue;
+      if (Math.hypot(p.x - pk.def.position.x, p.z - pk.def.position.z) > PICKUP_RADIUS) continue;
+      pk.taken = true;
+      const amount = pk.def.amount ?? 1;
+      this.addItem(pk.def.kind, amount);
+      this.lastPickup = { text: `${ITEM_NAMES[pk.def.kind]}${amount > 1 ? ` ×${amount}` : ''}`, time: this.time };
+      if (!this.player.equipped && pk.def.kind !== 'tranq-darts') this.player.equipped = pk.def.kind;
+    }
+  }
+
+  /** Last thing picked up (the desktop shows a brief indicator). */
+  lastPickup: { text: string; time: number } | null = null;
+
+  private occupied(p: Vec2): boolean {
+    const tx = Math.floor(p.x);
+    const tz = Math.floor(p.z);
+    const on = (q: Vec2) => Math.abs(q.x - (tx + 0.5)) < 0.9 && Math.abs(q.z - (tz + 0.5)) < 0.9;
+    return on(this.player.position) || this.guards.guards.some((g) => on(g.position));
+  }
+
+  // -------------------------------------------------------------------------
   // Phone snapshot
   // -------------------------------------------------------------------------
 
@@ -239,6 +360,10 @@ export class Simulation {
         stance: this.player.stance,
         uplink: this.player.uplink,
         accessPoint: this.player.accessPoint,
+        room: this.player.room,
+        flashlight: this.player.flashlight,
+        inventory: this.player.inventory.map((i) => ({ ...i })),
+        equipped: this.player.equipped,
       },
       alertLevel: this.alertLevel,
       trace: Math.round(this.trace),
@@ -290,6 +415,8 @@ export class Simulation {
       failMission: (r) => this.failMission(r),
       zones: this.zones,
       emitSound: (e) => this.pendingSounds.push({ ...e, time: this.time }),
+      guards: this.guards.guards,
+      say: (from, text) => this.say(from, text),
     };
   }
 
@@ -341,6 +468,11 @@ export class Simulation {
         source: 'player',
       });
     }
+
+    const room = this.world.roomAt(p.position);
+    if (room) p.room = room.id;
+    else if (!this.world.isIndoor(p.position)) p.room = null; // keep last room while in a doorway
+    this.updatePickups();
 
     // Access point in range?
     p.accessPoint = null;
