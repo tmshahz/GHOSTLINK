@@ -7,6 +7,8 @@ import QRCode from 'qrcode';
 import type { LinkStatus } from '../../shared/relayClient';
 import { RELAY_INFO_PATH, type RelayInfo } from '../../shared/relayProtocol';
 
+// Prefer the full companion as soon as the v3 phone ships on this branch.
+const fullCompanion = Object.keys(import.meta.glob('../../phone/hacking/QuickHack.tsx')).length > 0;
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
 
 export class Overlay {
@@ -23,6 +25,7 @@ export class Overlay {
   private debugEl = $('#debug');
   private kit = $('#kit');
   private kitTimer = 0;
+  private pillTimer = 0;
   private fallback = $('#fallback');
   private fallbackFrame = $<HTMLIFrameElement>('#fallback-frame');
   private networkBase: string | null = null;
@@ -63,12 +66,17 @@ export class Overlay {
     };
     this.statusEl.textContent = text[s];
     this.statusEl.dataset.state = s;
-    this.pill.hidden = s === 'linked' || this.pairingVisible;
+    this.refreshPill();
     this.pill.textContent = s === 'offline' || s === 'connecting' ? 'GHOSTLINK OFFLINE' : 'PHONE NOT LINKED';
   }
 
   refreshPill() {
+    clearTimeout(this.pillTimer);
     this.pill.hidden = this.status === 'linked' || this.pairingVisible;
+    if (!this.pill.hidden)
+      this.pillTimer = window.setTimeout(() => {
+        this.pill.hidden = true;
+      }, 3200);
   }
 
   setPrompt(text: string | null) {
@@ -83,7 +91,7 @@ export class Overlay {
 
   /** Brief item-selection indicator, fades after a moment. */
   flashKit(text: string) {
-    if(this.kit.textContent!==text)this.kit.textContent=text;
+    if (this.kit.textContent !== text) this.kit.textContent = text;
     this.kit.classList.add('on');
     clearTimeout(this.kitTimer);
     this.kitTimer = window.setTimeout(() => this.kit.classList.remove('on'), 2200);
@@ -94,36 +102,49 @@ export class Overlay {
   }
 
   showEnd(kind: 'complete' | 'failed', detail: string) {
+    // Return keyboard focus from the embedded phone so R can restart.
+    if (this.fallbackVisible) window.focus();
     this.end.hidden = false;
     this.end.dataset.kind = kind;
-    $('#end-title').textContent = kind === 'complete' ? 'SECTOR CLEARED' : 'OPERATION COMPROMISED';
+    $('#end-title').textContent = kind === 'complete' ? 'MISSION COMPLETE' : 'OPERATION COMPROMISED';
     $('#end-detail').textContent = detail;
   }
 
-  private desktop=document.createElement('div');
-  private closeLink?:()=>void;
+  private desktop = document.createElement('div');
+  private closeLink?: () => void;
 
-  async toggleFallback(phone=false) {
+  get fallbackVisible() {
+    return !this.fallback.hidden;
+  }
+
+  async toggleFallback(alternate = false) {
+    const phone = fullCompanion !== alternate;
     if (!this.code) return;
     if (!this.fallback.hidden) {
-      this.fallback.hidden=true;
+      this.fallback.hidden = true;
       this.closeLink?.();
-      this.closeLink=undefined;
+      this.closeLink = undefined;
       this.fallbackFrame.removeAttribute('src');
+      window.focus();
       return;
     }
-    document.exitPointerLock();
-    this.fallback.hidden=false;
-    this.fallbackFrame.hidden=!phone;
-    this.desktop.hidden=phone;
-    if(phone){
+    document.exitPointerLock?.();
+    this.fallback.hidden = false;
+    this.fallbackFrame.hidden = !phone;
+    this.desktop.hidden = phone;
+    if (phone) {
+      this.fallbackFrame.onload = () => {
+        this.fallbackFrame.contentWindow?.addEventListener('keydown', (e) => {
+          if (e.code === 'KeyP' && !e.repeat && !this.fallback.hidden) void this.toggleFallback();
+        });
+      };
       this.fallbackFrame.src = `/phone.html?code=${this.code}&embedded=1`;
       return;
     }
     this.fallback.append(this.desktop);
-    this.desktop.className='desktop-link';
-    const {mountLink}=await import('./desktopLink');
-    if(!this.fallback.hidden)this.closeLink=mountLink(this.desktop,this.code,()=>document.exitPointerLock());
+    this.desktop.className = 'desktop-link';
+    const { mountLink } = await import('./desktopLink');
+    if (!this.fallback.hidden) this.closeLink = mountLink(this.desktop, this.code, () => document.exitPointerLock?.());
   }
 
   toggleDebug(): boolean {

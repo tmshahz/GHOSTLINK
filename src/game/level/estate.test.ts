@@ -33,6 +33,10 @@ it('uses walkable guard loops, clear mounting points, and a camera in every room
           r.name,
         ).toBe(true);
     }
+  for (const { kind, from, to } of estate.links!) {
+    if (kind !== 'stairs') continue;
+    for (let z = to.z; z <= from.z; z++) expect(w.isWalkable({ ...from, z })).toBe(true);
+  }
   for (const point of Object.values(estate.targets!)) expect(w.isWalkable(point)).toBe(true);
 });
 

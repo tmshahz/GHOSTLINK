@@ -20,6 +20,7 @@ export class GameView {
   private atmosphere: Atmosphere;
   private player = new Actor('operative');
   private guards: Actor[];
+  private prisoner = new Actor('prisoner');
   private effects: ItemsWithEffects;
   private cones: THREE.Mesh[] = [];
   private debug = false;
@@ -42,7 +43,14 @@ export class GameView {
     this.devices = new DevicesView(sim);
     this.atmosphere = new Atmosphere(sim.world);
     this.effects = new ItemsWithEffects(sim);
-    this.scene.add(this.player.rig.root, this.level.group, this.devices.group, this.atmosphere.group, this.effects.group);
+    this.scene.add(
+      this.prisoner.rig.root,
+      this.player.rig.root,
+      this.level.group,
+      this.devices.group,
+      this.atmosphere.group,
+      this.effects.group,
+    );
     this.guards = sim.guards.guards.map((g, i) => {
       const type = sim.level.guards[i].type;
       const actor = new Actor(type === 'heavy' ? 'guard-heavy' : type === 'commander' ? 'colonel' : 'guard');
@@ -67,7 +75,31 @@ export class GameView {
     this.rig.camera.aspect = innerWidth / innerHeight;
   }
   private prepare(focus: Point, feed = false) {
-    this.level.update(focus);
+    const q = this.sim.operation?.prisoner;
+    const root = this.prisoner.rig.root;
+    root.visible = !!q && !q.rescued && distance(q.position, focus) < 65 && this.sim.world.hasLineOfSight(focus, q.position);
+    if (q && root.visible) {
+      root.position.set(q.position.x, elevation(q.position), q.position.z);
+      root.rotation.y = -q.facing;
+      const travel = this.sim.player.travel;
+      if (q.following && travel) {
+        const {
+          link: { to },
+          start,
+          duration,
+        } = travel;
+        root.position.lerp(
+          new THREE.Vector3(to.x, elevation(to), to.z),
+          THREE.MathUtils.smoothstep(this.sim.time, start, start + duration),
+        );
+      }
+      this.prisoner.animate(
+        q.following ? 'hold-hand' : 'hide',
+        this.sim.time,
+        q.following ? Math.min(1, Math.hypot(this.sim.player.velocity.x, this.sim.player.velocity.z) / 3) : 0,
+      );
+    }
+    this.level.update(focus, this.sim.items.dungeonDestroyed, this.sim.operation?.stolen);
     this.devices.update(focus);
     this.sim.guards.guards.forEach((g, i) => {
       const actor = this.guards[i];
@@ -84,8 +116,8 @@ export class GameView {
   render(dt: number, time: number) {
     const p = this.sim.player;
     this.prepare(p.position);
-    this.player.player(p, this.sim.time);
-    this.player.rig.root.visible = this.rig.follow(this.sim, this.player.rig.root.position, dt);
+    this.player.player(p, this.sim.time, this.sim.operation?.prisoner.following);
+    this.player.rig.root.visible = this.rig.follow(this.sim, this.player.rig.root.position, dt, this.player.rig.eyeHeight);
     this.effects.update(time);
     this.atmosphere.update(dt, time, this.sim.world.isIndoor(p.position));
     this.renderer.render(this.scene, this.rig.camera);

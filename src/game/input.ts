@@ -59,7 +59,13 @@ export class Input {
     });
   }
   lock() {
-    void this.canvas.requestPointerLock()?.catch(() => {});
+    if (!this.canvas.requestPointerLock) {
+      this.unlockedLook = true;
+      return;
+    }
+    void this.canvas.requestPointerLock()?.catch(() => {
+      this.unlockedLook = true;
+    });
   }
   clear() {
     this.keys.clear();

@@ -35,6 +35,7 @@ class Guard {
   private blockedUntil = 0;
   private variant: number;
   private armorSpent = false;
+  private seesPrisoner = false;
 
   constructor(
     readonly def: GuardDefinition,
@@ -89,6 +90,8 @@ class Guard {
 
   private down(ctx: SimContext, dead: boolean) {
     const g = this.state;
+    if (dead) ctx.stats.kills++;
+    else ctx.stats.knockouts++;
     this.change(ctx, 'down');
     g.tagged = false;
     g.dead = dead;
@@ -216,9 +219,22 @@ class Guard {
       flashlight: g.flashlightOn,
       alertness: g.mood === 'patrol' || g.mood === 'returning' ? 1 : vision.focused,
     };
+    const q = ctx.prisoner;
+    const escaped =
+      q?.freed &&
+      !q.rescued &&
+      inCone(eye, q.position) &&
+      ctx.world.hasLineOfSight(g.position, q.position, { lowCoverBlocks: !q.following });
+    if (escaped && !this.seesPrisoner) {
+      ctx.raiseAlert(2, 'prisoner');
+      this.investigate(ctx, q.position, true, 'The prisoner is out!');
+      this.radio(ctx, team, q.position);
+    }
+    this.seesPrisoner = !!escaped;
     const sight = perceive(eye, ctx);
     g.suspicion = Math.max(0, Math.min(1, g.suspicion + dt * (sight.visible ? sight.rate : -vision.decay)));
     if (g.suspicion >= 1 && g.mood !== 'alert') {
+      ctx.stats.timesSpotted++;
       this.change(ctx, 'alert');
       ctx.raiseAlert(2, g.id);
       ctx.say('intercept', this.def.name + ' has visual. Close in.');

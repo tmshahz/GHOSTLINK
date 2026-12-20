@@ -25,7 +25,10 @@ export class CompanionBridge {
         this.onStatus?.(s);
       },
       onCode: (c) => this.onCode?.(c),
-      onPeerJoined: () => this.sendFullState(),
+      onPeerJoined: () => {
+        this.sim.disconnect();
+        this.sendFullState();
+      },
       onData: (e) => this.handle(e),
     });
     sim.onPrompt = (event) => this.client.send(event);
@@ -71,7 +74,8 @@ export class CompanionBridge {
     switch (e.type) {
       case 'HELLO':
         if (e.protocol !== PROTOCOL_VERSION) console.warn('[ghostlink] phone protocol mismatch', e.protocol);
-        this.sendFullState();
+        // The relay already announced this peer. A second MAP resets
+        // the phone reducer and can discard an in-flight HACK_PROMPT.
         break;
       case 'PHONE_ENGAGED':
         if (e.mode === 'hack' || e.mode === 'device') this.sim.setUplink(true);

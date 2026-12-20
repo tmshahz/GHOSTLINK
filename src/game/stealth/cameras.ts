@@ -37,6 +37,7 @@ export class CameraNetwork {
       const next = Math.max(0, Math.min(1, previous + dt * (sight.visible ? sight.rate : -vision.decay)));
       this.suspicion.set(def.id, next);
       if (next === 1 && previous < 1) {
+        ctx.stats.timesSpotted++;
         ctx.raiseAlert(1, 'camera');
         ctx.stimuli.push({ kind: 'camera', position: { ...ctx.player.position } });
         ctx.say('intercept', def.name + ' has movement. Check it out.');

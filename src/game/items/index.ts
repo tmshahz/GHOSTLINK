@@ -137,6 +137,7 @@ export function createItemSystem(level: LevelDefinition): ItemSystem {
       if (within(g.position, BLAST_RADIUS)) ctx.stimuli.push({ kind: 'hit', method: 'c4', guardId: g.id });
     if (level.targets && within(level.targets.dungeon, 2.5)) {
       dungeonDestroyed = true;
+      ctx.world.collapseCages(level.targets.dungeon);
       ctx.say('system', 'Dungeon supports destroyed.');
     }
     if (within(ctx.player.position, BLAST_RADIUS)) ctx.failMission('Caught in the blast');

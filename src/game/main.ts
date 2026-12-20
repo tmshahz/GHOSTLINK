@@ -19,11 +19,12 @@ bridge.onStatus = (s) => overlay.setStatus(s);
 bridge.renderFeed = () => view.frame();
 document.querySelector('.sub')!.textContent = sim.level.name;
 document.querySelector('.controls')!.textContent =
-  'WASD move · Shift sprint · C crouch · Z prone · F light · E interact · RMB aim · T tag · H hack · Q / wheel / 1–9 kit · click use / throw · G place · P desktop link · Shift P phone · ` debug';
+  'WASD move · Shift sprint · C crouch · Z prone · F light · E interact / hold to copy or escort · Space assist · RMB aim · T tag · H hack · Q / wheel / 1–9 kit · click use / throw · G place · P desktop phone · Shift P alternate · ` debug';
 const reticle = document.createElement('div');
 reticle.id = 'reticle';
 document.body.append(reticle);
 
+let pendingHackUntil = 0;
 let last = performance.now(),
   acc = 0,
   fpsFrames = 0,
@@ -55,16 +56,27 @@ function frame(now: number) {
   }
   for (let i = 0; i < 9; i++) if (input.consume('Digit' + (i + 1))) sim.equip(p.inventory[i]?.kind ?? null);
   const controls = input.read();
+  if (input.consume('KeyH') && sim.hackTarget(controls)) {
+    pendingHackUntil = now + 2500;
+    if (!bridge.client.linked && !overlay.fallbackVisible) void overlay.toggleFallback();
+    if (overlay.fallbackVisible || !bridge.client.linked) document.exitPointerLock?.();
+  }
   acc += dt;
   while (acc >= FIXED) {
+    const hack = pendingHackUntil > now && bridge.client.linked;
+    if (hack) pendingHackUntil = 0;
     sim.step(FIXED * sim.timeScale, {
       ...controls,
-      ...view.rig.aim(sim),
+      // Use the same sightline as the H prompt. Only weapons need the
+      // shoulder-to-reticle correction.
+      ...(hack ? {} : view.rig.aim(sim)),
       use: input.consume('use'),
       place: input.consume('KeyG'),
       interact: input.consume('KeyE'),
+      held: input.down('KeyE'),
+      assist: input.consume('Space'),
       tag: input.consume('KeyT'),
-      hack: input.consume('KeyH'),
+      hack,
     });
     acc -= FIXED;
   }
@@ -91,10 +103,19 @@ function frame(now: number) {
   }
   if (!ended && (sim.mission.status === 'complete' || sim.mission.status === 'failed')) {
     ended = true;
-    document.exitPointerLock();
+    document.exitPointerLock?.();
     overlay.showEnd(
       sim.mission.status,
-      (sim.mission.reason ?? 'Extracted') + ' · ' + sim.time.toFixed(0) + 's · R to retry',
+      [
+        (sim.mission.reason ?? 'Extracted') + ' · ' + sim.time.toFixed(0) + 's',
+        sim.stats.kills + ' kills · ' + sim.stats.knockouts + ' knockouts · ' + sim.stats.alarms + ' alarms',
+        sim.stats.timesSpotted + ' sightings · ' + sim.stats.itemsUsed + ' items used',
+        ...(sim.operation
+          ?.objectives()
+          .filter((o) => o.optional)
+          .map((o) => (o.done ? '✓ ' : '○ ') + o.text) ?? []),
+        'R to retry',
+      ].join('\n'),
     );
   }
   fpsFrames++;

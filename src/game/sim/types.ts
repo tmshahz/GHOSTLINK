@@ -113,8 +113,18 @@ export type GuardStimulus =
   | { kind: 'dart'; guardId: string }
   | { kind: 'emp'; position: Point; radius: number };
 
+export interface Prisoner {
+  position: Point;
+  facing: number;
+  freed: boolean;
+  following: boolean;
+  rescued: boolean;
+}
+
 /** Read/write view of the world passed to AI and stealth systems every tick. */
 export interface SimContext {
+  prisoner?: Prisoner;
+  stats: NonNullable<import('../../shared/events').CompanionSnapshot['mission']['stats']>;
   /** Consumed at the next guard update, including sightings from the previous tick. */
   stimuli: GuardStimulus[];
   world: World;

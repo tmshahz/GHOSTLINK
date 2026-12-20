@@ -11,10 +11,15 @@ export class CameraRig {
   private offset = new THREE.Vector3();
   private forward = new THREE.Vector3();
 
-  follow(sim: Simulation, feet: THREE.Vector3, dt: number) {
+  follow(sim: Simulation, feet: THREE.Vector3, dt: number, eyeHeight: number) {
     const p = sim.player,
       zoom = p.aiming && p.equipped === 'binoculars';
-    const height = p.stance === 'prone' ? 0.44 : p.stance === 'crouch' ? 1.08 : 1.58;
+    const height =
+      p.stance === 'prone'
+        ? Math.min(0.48, eyeHeight)
+        : p.stance === 'crouch'
+          ? Math.min(1.12, eyeHeight)
+          : Math.min(1.63, eyeHeight);
     this.anchor.copy(feet);
     this.anchor.y += height;
     const cos = Math.cos(this.yaw),

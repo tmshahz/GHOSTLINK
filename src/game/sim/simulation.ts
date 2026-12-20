@@ -36,6 +36,7 @@ import type {
 } from './types';
 import { distance, bearing } from '../stealth/perception';
 import { onFeed } from '../stealth/cameras';
+import { EstateMission } from './estateMission';
 import { World } from './world';
 
 export interface SimInput {
@@ -45,6 +46,8 @@ export interface SimInput {
   crouch: boolean;
   prone?: boolean;
   interact?: boolean;
+  held?: boolean;
+  assist?: boolean;
   aiming?: boolean;
   tag?: boolean;
   hack?: boolean;
@@ -102,6 +105,8 @@ export interface ActionResult {
 
 export class Simulation {
   readonly world: World;
+  readonly operation?: EstateMission;
+  readonly stats = { kills: 0, knockouts: 0, alarms: 0, timesSpotted: 0, itemsUsed: 0 };
   readonly player: PlayerState;
   readonly devices: DeviceRegistry;
   readonly guards: GuardSystem;
@@ -157,6 +162,7 @@ export class Simulation {
     this.guards = createGuardSystem(level);
     this.stealth = createStealthSystem(level);
     this.items = createItemSystem(level);
+    if (level.targets && level.extraction) this.operation = new EstateMission(this);
     this.say('handler', 'Exterior feeds are live. Get indoors to breach each building.');
   }
 
@@ -177,12 +183,17 @@ export class Simulation {
     }
     this.time += dt;
     this.pendingSounds = [];
-    this.updatePlayer(dt, input);
+    const occupied = this.operation?.holdAction(dt, input) ?? false;
+    if (occupied) this.player.velocity = { x: 0, z: 0 };
+    else this.updatePlayer(dt, input);
+    this.operation?.follow(dt);
     this.updateDevices(dt);
 
     const ctx = this.context();
     if (
       (input.use || (input.place && ['c4', 'emp', 'noise-maker'].includes(this.player.equipped ?? ''))) &&
+      !occupied &&
+      !this.operation?.prisoner.following &&
       !this.player.travel &&
       this.player.equipped &&
       !this.player.uplink
@@ -193,6 +204,7 @@ export class Simulation {
         item.count > 0 &&
         this.items.use({ kind: item.kind, aim: input.aim ?? null, pitch: input.pitch, place: input.place }, ctx)
       ) {
+        this.stats.itemsUsed++;
         if (item.kind !== 'knife' && item.kind !== 'knuckles') item.count--;
         if (item.count <= 0 && item.kind !== 'tranq-pistol' && item.kind !== 'pistol') {
           this.player.inventory = this.player.inventory.filter((i) => i !== item);
@@ -201,13 +213,15 @@ export class Simulation {
       }
     }
     this.items.update(dt, ctx);
+    if (this.watchId && !this.watched) this.watchId = null;
     this.guards.update(dt, ctx);
     this.stimuli.length = 0;
     this.stealth.update(dt, ctx, this.guards.guards);
 
     this.trace = Math.max(0, this.trace - TRACE_DECAY_PER_SECOND * dt);
     this.lastSounds = this.pendingSounds;
-    this.checkExit();
+    if (this.operation) this.operation.check(input);
+    else this.checkExit();
   }
 
   // -------------------------------------------------------------------------
@@ -474,7 +488,10 @@ export class Simulation {
     const tx = Math.floor(p.x);
     const tz = Math.floor(p.z);
     const on = (q: Point) => sameFloor(p, q) && Math.abs(q.x - (tx + 0.5)) < 0.9 && Math.abs(q.z - (tz + 0.5)) < 0.9;
-    return on(this.player.position) || this.guards.guards.some((g) => on(g.position));
+    const q = this.operation?.prisoner;
+    return (
+      on(this.player.position) || (!!q && !q.rescued && on(q.position)) || this.guards.guards.some((g) => on(g.position))
+    );
   }
 
   // -------------------------------------------------------------------------
@@ -564,8 +581,9 @@ export class Simulation {
       time: round(this.time, 1),
       mission: {
         status: this.mission.status,
-        objective: this.level.objective,
-        objectives: [
+        objective: this.operation?.stolen ? 'Return to the centre dock' : this.level.objective,
+        ...(['failed', 'complete'].includes(this.mission.status) ? { stats: { ...this.stats } } : {}),
+        objectives: this.operation?.objectives() ?? [
           { id: 'primary', text: this.level.objective, optional: false, done: this.mission.status === 'complete' },
         ],
       },
@@ -578,13 +596,15 @@ export class Simulation {
           ? 'climbing'
           : this.player.uplink
             ? 'hacking'
-            : this.player.aiming
-              ? 'aiming'
-              : Math.hypot(this.player.velocity.x, this.player.velocity.z) > 0.05
-                ? this.player.stance === 'prone'
-                  ? 'crawling'
-                  : 'moving'
-                : 'idle',
+            : this.operation?.prisoner.following
+              ? 'escorting'
+              : this.player.aiming
+                ? 'aiming'
+                : Math.hypot(this.player.velocity.x, this.player.velocity.z) > 0.05
+                  ? this.player.stance === 'prone'
+                    ? 'crawling'
+                    : 'moving'
+                  : 'idle',
         facing: round(this.player.facing, 2),
         stance: this.player.stance,
         uplink: this.player.uplink,
@@ -608,6 +628,7 @@ export class Simulation {
 
   raiseAlert(level: AlertLevel, reason: string): void {
     if (level <= this.alertLevel) return;
+    this.stats.alarms++;
     this.alertLevel = level;
     this.onAlertChanged?.(level, reason);
   }
@@ -632,6 +653,8 @@ export class Simulation {
     const sim = this;
     return {
       world: this.world,
+      stats: this.stats,
+      prisoner: this.operation?.prisoner,
       time: this.time,
       player: this.player,
       devices: this.devices,
@@ -675,6 +698,8 @@ export class Simulation {
   prompt(input: SimInput) {
     const p = this.player;
     if (p.travel || p.uplink || this.mission.status !== 'active') return null;
+    const prompt = this.operation?.prompt();
+    if (prompt || this.operation?.prisoner.following) return prompt ?? null;
     if (this.hackTarget(input)) return 'H · Hack camera';
     const pickup = this.nearbyPickup();
     if (pickup) return 'E · ' + ITEM_NAMES[pickup.def.kind];
@@ -690,8 +715,10 @@ export class Simulation {
       pickup = this.nearbyPickup(),
       link = this.nearbyLink(),
       door = this.nearbyDoor();
-    if (pickup) this.collect(pickup);
+    const escort = this.operation?.prisoner.following;
+    if (pickup && !escort) this.collect(pickup);
     else if (link) {
+      if (escort && link.kind !== 'stairs') return;
       if ((link.kind === 'drain' || !this.world.isWalkable(link.to)) && p.stance !== 'prone') return;
       p.travel = { link, start: this.time, duration: link.kind === 'climb' ? 1.2 : link.kind === 'drop' ? 0.45 : 0.85 };
       p.facing = bearing(link.from, link.to);
@@ -722,19 +749,21 @@ export class Simulation {
       if (this.time >= start + duration) {
         p.position = { ...link.to };
         p.room = this.world.roomAt(p.position)?.id ?? null;
+        if (link.kind === 'stairs') this.operation?.arrive();
         p.travel = undefined;
       }
       return;
     }
+    const escort = !!this.operation?.prisoner.following;
     const inDuct = this.world.tileAt(p.position).char === 'v';
-    p.stance = inDuct || input.prone ? 'prone' : input.crouch ? 'crouch' : 'stand';
-    p.aiming = !!input.aiming && !p.uplink;
-    p.sprinting = input.sprint && p.stance === 'stand' && !p.uplink && !p.aiming;
+    p.stance = inDuct || (input.prone && !escort) ? 'prone' : input.crouch ? 'crouch' : 'stand';
+    p.aiming = !!input.aiming && !p.uplink && !escort;
+    p.sprinting = !escort && input.sprint && p.stance === 'stand' && !p.uplink && !p.aiming;
     if (p.uplink) {
       p.velocity = { x: 0, z: 0 };
       return;
     }
-    if (input.interact) this.interact();
+    if (escort ? input.assist : input.interact) this.interact();
     if (p.travel) return;
     if (p.aiming && input.tag) {
       const g = this.guards.guards

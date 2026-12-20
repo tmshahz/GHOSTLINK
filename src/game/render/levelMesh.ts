@@ -45,9 +45,13 @@ export class LevelMesh {
   private chunks = new Map<string, Block[]>();
   private basement = new THREE.Group();
   private props = new THREE.Group();
+  private cages = new THREE.Group();
+  private buildingCages = false;
+  private drive?: THREE.Group;
 
   constructor(private world: World) {
     this.group.add(this.basement, this.props);
+    this.basement.add(this.cages);
     for (const floor of world.floors) {
       const y = floor * STOREY;
       for (let z = 0; z < world.height; z++)
@@ -75,10 +79,12 @@ export class LevelMesh {
             this.box(cx, y + STOREY - 0.06, cz, w, 0.12, 1, 0x424c57);
           }
           if (c === 'G') {
+            this.buildingCages = true;
             for (let i = 0; i < w * 5; i++) this.box(x + i / 5, y + 1.25, cz, 0.045, 2.5, 0.05, 0x47413f);
             this.box(cx, y + 2.5, cz, w, 0.1, 0.12, 0x494543);
             for (let i = 0; i < 12; i++)
               this.box(cx + (i % 2) * 0.025, y + 2.4 - i * 0.09, cz + 0.2, 0.07, 0.105, 0.045, 0x827c6a);
+            this.buildingCages = false;
           } else if (c === 'J') {
             this.box(cx, y + 0.35, cz, 0.35, 1.5, 0.35, 0x846854);
             this.box(cx, y + 1.06, cz, 0.36, 0.1, 0.36, 0xffcb85, true);
@@ -169,13 +175,16 @@ export class LevelMesh {
       const data = createProp('data-drive', { width: 0.46, height: 0.4, depth: 0.27 });
       data.position.set(targets.data.x, elevation(targets.data) + 0.9, targets.data.z);
       this.props.add(data);
+      this.drive = data;
       for (const [p, c] of [
         [targets.data, 0x54f5ff],
         [targets.dungeon, 0xffb651],
       ] as const) {
+        this.buildingCages = p === targets.dungeon;
         this.box(p.x, elevation(p) + 0.44, p.z, 0.68, 0.88, 0.65, 0x273341);
         this.box(p.x, elevation(p) + 0.87, p.z, 0.7, 0.08, 0.67, c, true);
       }
+      this.buildingCages = false;
       const dock = world.level.extraction!;
       for (const side of [-1, 1]) {
         this.box(dock.x + side * 2, 0.02, dock.z, 0.09, 0.03, 4, 0x69dfef, true);
@@ -192,19 +201,27 @@ export class LevelMesh {
         mesh.setColorAt(i, new THREE.Color(color));
       });
       mesh.computeBoundingSphere();
-      (key.startsWith('below') ? this.basement : this.group).add(mesh);
+      (key.startsWith('cages') ? this.cages : key.startsWith('below') ? this.basement : this.group).add(mesh);
     }
     this.chunks.clear();
   }
 
-  update(focus: Point) {
+  update(focus: Point, destroyed = false, stolen = false) {
+    this.cages.scale.y = destroyed ? 0.08 : 1;
+    this.cages.position.y = destroyed ? -STOREY * 0.92 : 0;
     this.basement.visible = elevation(focus) < 0 || this.world.tileAt(focus).char === '^';
     for (const prop of this.props.children)
-      prop.visible = Math.hypot(prop.position.x - focus.x, prop.position.z - focus.z) < 48;
+      prop.visible =
+        !(stolen && prop === this.drive) && Math.hypot(prop.position.x - focus.x, prop.position.z - focus.z) < 48;
   }
 
   private box(x: number, y: number, z: number, w: number, h: number, d: number, color: number, lit = false) {
-    const key = [y < -0.15 ? 'below' : 'above', Math.floor(x / 24), Math.floor(z / 24), lit ? 'lit' : 'solid'].join('/');
+    const key = [
+      this.buildingCages ? 'cages' : y < -0.15 ? 'below' : 'above',
+      Math.floor(x / 24),
+      Math.floor(z / 24),
+      lit ? 'lit' : 'solid',
+    ].join('/');
     let chunk = this.chunks.get(key);
     if (!chunk) this.chunks.set(key, (chunk = []));
     chunk.push({ x, y, z, w, h, d, color });

@@ -22,7 +22,7 @@ export class Actor {
     }
     this.rig.pose(name, time - this.since, Math.min(1, speed));
   }
-  player(p: PlayerState, time: number) {
+  player(p: PlayerState, time: number, escort = false) {
     const root = this.rig.root,
       speed = Math.hypot(p.velocity.x, p.velocity.z);
     const moving = speed > 0.05;
@@ -38,6 +38,10 @@ export class Actor {
       root.position.lerp(new THREE.Vector3(to.x, elevation(to), to.z), t);
       if (kind === 'window') root.position.y += Math.sin(t * Math.PI);
       this.animate(kind === 'stairs' ? 'walk' : 'climb', time, 1);
+      return;
+    }
+    if (escort) {
+      this.animate('hold-hand', time, speed / 3);
       return;
     }
     if (p.action) {

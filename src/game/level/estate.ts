@@ -266,7 +266,9 @@ function building(id: string, name: string, x: number, z: number, w: number, h: 
       });
       camera(labels[i], pos(u, v, f), Math.atan2(cz - v, cx - u), id);
       lamp(labels[i] + (i === 0 ? ' · floor fuse' : ''), pos(cx, cz, f), id, i === 0);
-      grid.put(cx - 1, cz + 1, depot && f === 0 ? 'C' : pump ? 'S' : 'k', 3);
+      // Keep the full stair run clear beneath the upper landing.
+      const byStairs = i === 0 && ((main && f === 1) || (depot && f === 0));
+      grid.put(byStairs ? cx + 1 : cx - 1, cz + 1, depot && f === 0 ? 'C' : pump ? 'S' : 'k', 3);
     }
     if (main) {
       camera(floorName + ' cross', pos(mid, half - 1, f), south, id);

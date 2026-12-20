@@ -75,6 +75,19 @@ export class World {
     grid[i] = tile;
   }
 
+  collapseCages(target: Point) {
+    const grid = this.grids.get(floorOf(target));
+    if (!grid) return;
+    grid.forEach((tile, i) => {
+      if (
+        tile.char === 'G' &&
+        Math.hypot((i % this.width) + 0.5 - target.x, Math.floor(i / this.width) + 0.5 - target.z) < 10
+      )
+        grid[i] = tileInfo('.');
+    });
+    this.revision++;
+  }
+
   tileAt(p: Point): TileInfo {
     return this.tile(Math.floor(p.x), Math.floor(p.z), floorOf(p));
   }
