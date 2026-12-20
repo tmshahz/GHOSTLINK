@@ -18,6 +18,7 @@ export class World {
   readonly height: number;
   private grids = new Map<number, TileInfo[]>();
   readonly links: Link[] = [];
+  readonly searchPoints: Point[] = [];
   readonly floors: number[];
   revision = 0;
 
@@ -34,7 +35,23 @@ export class World {
     paint(level.tiles, 0, 0, 0);
     for (const b of level.buildings ?? []) for (const f of b.floors) paint(f.tiles, f.index, b.x, b.z);
     this.floors = [...this.grids.keys()];
+    for (const f of this.floors) {
+      this.grids.get(f)!.forEach((tile, i) => {
+        if (tile.char !== 'v') return;
+        for (const [dx, dz] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ]) {
+          const p = { x: (i % this.width) + 0.5 + dx, z: Math.floor(i / this.width) + 0.5 + dz, floor: f };
+          if (this.isWalkable(p)) this.searchPoints.push(p);
+        }
+      });
+    }
     for (const link of level.links ?? []) {
+      if (link.kind === 'stairs' || link.kind === 'ladder') this.searchPoints.push(link.from, link.to);
+      if (link.kind === 'climb') this.searchPoints.push(link.to);
       this.links.push(link);
       if (link.kind !== 'drop')
         this.links.push({

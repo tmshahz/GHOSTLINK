@@ -484,8 +484,9 @@ export class Simulation {
         lastSeenAt: this.time,
         source: g.tagged ? 'tag' : 'camera',
         confidence: 'confirmed',
-        status:
-          g.mood === 'down'
+        status: g.dead
+          ? 'dead'
+          : g.mood === 'down'
             ? 'down'
             : g.mood === 'alert'
               ? 'alert'

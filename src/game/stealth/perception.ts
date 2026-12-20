@@ -1,3 +1,4 @@
+import { elevation, floorOf, type Point } from '../level/types';
 import type { Vec2 } from '../../shared/events';
 import type { SimContext, SoundEvent } from '../sim/types';
 import { behavior, vision as v } from './config';
@@ -49,18 +50,25 @@ export function perceive(eye: Observer, ctx: Scene) {
   if (p.flashlight) light = Math.max(light, v.personalLight);
   if (eye.flashlight && d <= v.lampRange && off <= v.lampHalfAngle) light = Math.max(light, v.lampLight);
   const speed = Math.hypot(p.velocity.x, p.velocity.z);
-  const motion = Math.min(v.sprint, v.still + (1 - v.still) * speed / v.walkSpeed);
+  const motion = Math.min(v.sprint, v.still + ((1 - v.still) * speed) / v.walkSpeed);
   const falloff = Math.max(0, 1 + (v.reference - d) * v.falloff);
-  const peripheral = 1 - v.peripheral * (2 * off / eye.fov) ** 2;
+  const peripheral = 1 - v.peripheral * ((2 * off) / eye.fov) ** 2;
   const glare = p.flashlight && !elevated && d <= v.beamRange && angleOff(p.facing, direction + Math.PI) <= v.beamHalfAngle;
-  let rate = v.base * falloff * (v.ambient + (1 - v.ambient) * light) * motion * (p.stance === 'prone' ? .15 : crouch ? v.crouch : 1);
+  let rate =
+    v.base *
+    falloff *
+    (v.ambient + (1 - v.ambient) * light) *
+    motion *
+    (p.stance === 'prone' ? 0.15 : crouch ? v.crouch : 1);
   if (p.flashlight) rate = Math.max(rate, glare ? v.beamRate : v.torchRate);
   rate *= peripheral * eye.alertness;
   if (d <= v.near) rate = Math.max(rate, v.nearRate);
   return { visible: true, rate, glare };
 }
 
-export function audible(ctx: Pick<SimContext, 'world'>, ear: Vec2, sound: SoundEvent) {
-  const d = distance(ear, sound.position);
-  return d <= sound.radius && (d <= sound.radius * behavior.muffled || ctx.world.hasLineOfSight(ear, sound.position));
+export function audible(ctx: Pick<SimContext, 'world'>, ear: Point, sound: SoundEvent) {
+  const levels = Math.abs(floorOf(ear) - floorOf(sound.position));
+  const d = Math.hypot(distance(ear, sound.position), elevation(ear) - elevation(sound.position));
+  const radius = sound.radius * 0.68 ** levels;
+  return d <= radius && (d <= radius * behavior.muffled || ctx.world.hasLineOfSight(ear, sound.position));
 }

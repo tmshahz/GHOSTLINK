@@ -1,4 +1,4 @@
-import { sameFloor, type Point as Vec2 } from '../level/types';
+import { sameFloor, floorOf, type Point } from '../level/types';
 import type { GuardDefinition, LevelDefinition } from '../level/types';
 import type { GuardMood, GuardState, GuardStimulus, GuardSystem, SimContext } from '../sim/types';
 import { behavior as b, vision } from '../stealth/config';
@@ -24,24 +24,35 @@ class Guard {
   private direction = 1;
   private wait = 0;
   private until = 0;
-  private goal: Vec2;
+  private goal: Point;
   private strong = false;
-  private checks: Vec2[] = [];
+  private checks: Point[] = [];
   private noticed = new Set<string>();
   private bodies = new Set<string>();
   private fallsAt = 0;
-  private path: Vec2[] = [];
-  private destination?: Vec2;
+  private path: Point[] = [];
+  private destination?: Point;
   private blockedUntil = 0;
   private variant: number;
+  private armorSpent = false;
 
-  constructor(readonly def: GuardDefinition, private paths: Pathfinder, private seed: number) {
+  constructor(
+    readonly def: GuardDefinition,
+    private paths: Pathfinder,
+    private seed: number,
+  ) {
     this.variant = seed;
     this.goal = { ...def.spawn };
     this.state = {
-      id: def.id, position: { ...def.spawn }, mood: 'patrol', suspicion: 0, speed: 0,
+      id: def.id,
+      position: { ...def.spawn },
+      mood: 'patrol',
+      suspicion: 0,
+      speed: 0,
       facing: def.route.length ? bearing(def.spawn, def.route[0]) : 0,
-      flashlightOn: def.equipment.includes('flashlight'), visionRange: vision.range, visionFov: vision.fov,
+      flashlightOn: def.equipment.includes('flashlight'),
+      visionRange: def.type === 'heavy' ? 14 : vision.range,
+      visionFov: vision.fov,
     };
   }
 
@@ -59,24 +70,72 @@ class Guard {
     if (text) g.bark = { text, until: ctx.time + b.bark };
   }
 
-  investigate(ctx: SimContext, point: Vec2, strong: boolean, text?: string) {
+  investigate(ctx: SimContext, point: Point, strong: boolean, text?: string) {
     const g = this.state;
     if (this.fallsAt || g.mood === 'down' || g.mood === 'alert') return;
+    if (
+      this.def.type === 'commander' &&
+      ctx.alertLevel === 0 &&
+      ctx.world.roomAt(point)?.id !== ctx.world.roomAt(this.def.spawn)?.id
+    ) {
+      this.resume(ctx);
+      return;
+    }
     this.change(ctx, 'investigate', text);
     this.goal = { ...point };
     this.strong = strong;
     this.until = 0;
   }
 
+  private down(ctx: SimContext, dead: boolean) {
+    const g = this.state;
+    this.change(ctx, 'down');
+    g.tagged = false;
+    g.dead = dead;
+    g.crossing = undefined;
+    g.staggered = false;
+    delete g.bark;
+    g.flashlightOn = false;
+    g.suspicion = 0;
+    this.until = dead ? Infinity : ctx.time + 90;
+    this.fallsAt = 0;
+  }
+
   react(ctx: SimContext, event: Exclude<GuardStimulus, { kind: 'camera' }>) {
     const g = this.state;
-    if (this.fallsAt || g.mood === 'down') return;
-    if (event.kind === 'dart' && event.guardId === g.id) {
-      this.fallsAt = ctx.time + 1.5;
-      g.bark = { text: 'What the…?', until: this.fallsAt };
+    if (g.dead) return;
+    if (event.kind === 'emp') {
+      if (
+        !this.fallsAt &&
+        g.mood !== 'down' &&
+        g.mood !== 'alert' &&
+        sameFloor(g.position, event.position) &&
+        distance(g.position, event.position) <= event.radius
+      )
+        this.notice(ctx, event.position, 'Lights just died…');
+      return;
     }
-    if (event.kind === 'emp' && distance(g.position, event.position) <= event.radius && g.mood !== 'alert') {
-      this.notice(ctx, event.position, 'Lights just died…');
+    if (event.guardId !== g.id) return;
+    const method = event.kind === 'dart' ? 'dart' : event.method;
+    if ((method === 'dart' || method === 'pistol') && this.def.type === 'heavy' && !this.armorSpent && g.mood !== 'down') {
+      this.armorSpent = true;
+      this.investigate(ctx, ctx.player.position, true, 'Hit! Find the shooter!');
+      return;
+    }
+    if (method === 'dart') {
+      if (this.fallsAt || g.mood === 'down') return;
+      this.fallsAt = ctx.time + 1.5;
+      g.staggered = true;
+      g.bark = { text: 'What the…?', until: this.fallsAt };
+    } else this.down(ctx, method !== 'knuckles');
+  }
+
+  private radio(ctx: SimContext, team: Guard[], point: Point) {
+    for (const guard of team) {
+      if (guard === this) continue;
+      const d = distance(guard.state.position, this.state.position);
+      const sameNet = guard.def.networkZone === this.def.networkZone && this.def.networkZone !== 'exterior';
+      if (d <= b.radio || (sameNet && d <= 42)) guard.investigate(ctx, point, true);
     }
   }
 
@@ -92,25 +151,25 @@ class Guard {
     }
     if (!this.fallsAt) return false;
     if (ctx.time >= this.fallsAt) {
-      this.change(ctx, 'down');
-      g.tagged = false;
-      this.until = this.fallsAt + 90;
-      this.fallsAt = 0;
-      g.flashlightOn = false;
-      g.suspicion = 0;
+      this.down(ctx, false);
       ctx.say('system', this.def.name + ' asleep.');
     } else {
       const remaining = this.fallsAt - ctx.time;
       g.speed = remaining * 0.32;
       g.facing += Math.sin(remaining * 9) * dt;
-      g.position = ctx.world.moveCircle(g.position, {
-        x: Math.cos(g.facing) * dt * g.speed, z: Math.sin(g.facing) * dt * g.speed,
-      }, guardRadius);
+      g.position = ctx.world.moveCircle(
+        g.position,
+        {
+          x: Math.cos(g.facing) * dt * g.speed,
+          z: Math.sin(g.facing) * dt * g.speed,
+        },
+        guardRadius,
+      );
     }
     return true;
   }
 
-  private notice(ctx: SimContext, point: Vec2, text?: string) {
+  private notice(ctx: SimContext, point: Point, text?: string) {
     this.change(ctx, 'suspicious', text);
     this.goal = { ...point };
     this.until = ctx.time + b.quiet;
@@ -121,7 +180,8 @@ class Guard {
     this.until = ctx.time + b.search;
     const origin = this.state.position;
     const room = ctx.world.roomAt(origin);
-    const local: Vec2[] = [], other: Vec2[] = [];
+    const local: Point[] = [],
+      other: Point[] = [];
     // Check several directions, shortening each ray to fit narrow rooms.
     for (let i = 0; i < 8; i++) {
       const a = this.state.facing + i * Math.PI * 0.75;
@@ -132,21 +192,29 @@ class Guard {
         break;
       }
     }
-    this.checks = local.concat(other).slice(0, 3);
+    const exits = ctx.world.searchPoints
+      .filter((p) => sameFloor(origin, p) && distance(origin, p) < 9 && ctx.world.isWalkable(p))
+      .sort((a, b) => distance(origin, a) - distance(origin, b));
+    this.checks = exits.slice(0, 2).concat(local, other).slice(0, 3);
   }
 
   private resume(ctx: SimContext) {
     this.change(ctx, 'returning');
     const { position } = this.state;
     const route = this.def.route;
-    this.index = route.reduce((best, p, i) => distance(position, p) < distance(position, route[best]) ? i : best, 0);
+    this.index = route.reduce((best, p, i) => (distance(position, p) < distance(position, route[best]) ? i : best), 0);
   }
 
   private sense(ctx: SimContext, dt: number, team: Guard[]) {
     const g = this.state;
     const eye = {
-      position: g.position, height: vision.eyeHeight, facing: g.facing, fov: g.visionFov, range: g.visionRange,
-      flashlight: g.flashlightOn, alertness: g.mood === 'patrol' || g.mood === 'returning' ? 1 : vision.focused,
+      position: g.position,
+      height: vision.eyeHeight,
+      facing: g.facing,
+      fov: g.visionFov,
+      range: g.visionRange,
+      flashlight: g.flashlightOn,
+      alertness: g.mood === 'patrol' || g.mood === 'returning' ? 1 : vision.focused,
     };
     const sight = perceive(eye, ctx);
     g.suspicion = Math.max(0, Math.min(1, g.suspicion + dt * (sight.visible ? sight.rate : -vision.decay)));
@@ -154,11 +222,7 @@ class Guard {
       this.change(ctx, 'alert');
       ctx.raiseAlert(2, g.id);
       ctx.say('intercept', this.def.name + ' has visual. Close in.');
-      for (const guard of team) {
-        if (guard !== this && (ctx.alertLevel >= 2 || distance(guard.state.position, g.position) <= b.radio)) {
-          guard.investigate(ctx, ctx.player.position, true);
-        }
-      }
+      this.radio(ctx, team, ctx.player.position);
     }
     if (g.mood === 'alert') {
       if (sight.visible) {
@@ -169,11 +233,15 @@ class Guard {
     }
     for (const other of ctx.guards) {
       if (other.mood !== 'down') this.bodies.delete(other.id);
-      else if (!this.bodies.has(other.id) && inCone(eye, other.position) &&
-        ctx.world.hasLineOfSight(g.position, other.position, { lowCoverBlocks: true })) {
+      else if (
+        !this.bodies.has(other.id) &&
+        inCone(eye, other.position) &&
+        ctx.world.hasLineOfSight(g.position, other.position, { lowCoverBlocks: true })
+      ) {
         this.bodies.add(other.id);
-        ctx.raiseAlert(1, 'body');
-        this.investigate(ctx, other.position, true, 'Man down!');
+        ctx.raiseAlert(other.dead ? 2 : 1, other.dead ? 'fatality' : 'body');
+        if (other.dead) this.radio(ctx, team, other.position);
+        this.investigate(ctx, other.position, true, other.dead ? 'He’s dead. Seal the exits!' : 'Man down!');
         return;
       }
     }
@@ -183,7 +251,8 @@ class Guard {
     }
     let heard;
     for (const sound of ctx.sounds) {
-      if (sound.source !== 'guard' && (!heard || sound.intensity > heard.intensity) && audible(ctx, g.position, sound)) heard = sound;
+      if (sound.source !== 'guard' && (!heard || sound.intensity > heard.intensity) && audible(ctx, g.position, sound))
+        heard = sound;
     }
     if (heard && heard.intensity >= b.loud && (heard.category === 'sprint' || heard.category === 'impact')) {
       this.investigate(ctx, heard.position, true);
@@ -196,8 +265,12 @@ class Guard {
     }
     for (const { def, mode } of ctx.devices.cameras) {
       if (mode !== 'disabled') this.noticed.delete(def.id);
-      else if (!this.noticed.has(def.id) && distance(g.position, def.position) <= b.camera &&
-        inCone(eye, def.position) && ctx.world.hasLineOfSight(g.position, def.position)) {
+      else if (
+        !this.noticed.has(def.id) &&
+        distance(g.position, def.position) <= b.camera &&
+        inCone(eye, def.position) &&
+        ctx.world.hasLineOfSight(g.position, def.position)
+      ) {
         this.noticed.add(def.id);
         this.notice(ctx, def.position, "Camera's dead…");
         break;
@@ -209,12 +282,19 @@ class Guard {
     this.state.facing = turnToward(this.state.facing, angle, b.turn * dt);
   }
 
-  private move(ctx: SimContext, dt: number, target: Vec2, speed: number): 'arrived' | 'moving' | 'blocked' {
+  private move(ctx: SimContext, dt: number, target: Point, speed: number): 'arrived' | 'moving' | 'blocked' {
     const g = this.state;
+    if (this.def.type === 'heavy') speed *= 0.78;
     if (ctx.time < this.blockedUntil) return 'moving';
-    if (sameFloor(g.position,target) && distance(g.position, target) < 0.001) return 'arrived';
-    if (!this.path.length || !this.destination || distance(this.destination, target) > 0.35) {
+    if (sameFloor(g.position, target) && distance(g.position, target) < 0.001) return 'arrived';
+    if (
+      !this.path.length ||
+      !this.destination ||
+      !sameFloor(this.destination, target) ||
+      distance(this.destination, target) > 0.35
+    ) {
       const path = this.paths.find(ctx.world, g.position, target);
+      if (path === undefined) return 'moving';
       if (!path) {
         if (this.blockedUntil) {
           this.blockedUntil = 0;
@@ -227,13 +307,19 @@ class Guard {
       this.blockedUntil = 0;
     }
     const p = this.path[0];
+    if (!sameFloor(g.position, p)) {
+      if (!ctx.world.isWalkable(p)) return this.locked(ctx);
+      g.crossing = { from: g.position, to: p, start: ctx.time, end: ctx.time + 1 };
+      this.path.shift();
+      return 'moving';
+    }
     const d = distance(g.position, p);
     const step = Math.min(d, dt * speed);
     if (d > 0) {
       // The rig, debug cone and perception all read the same gaze direction.
-      const scan = g.mood === 'patrol' ? b.scan * Math.sin(ctx.time * 2 * Math.PI / b.scanPeriod + this.seed * 2) : 0;
+      const scan = g.mood === 'patrol' ? b.scan * Math.sin((ctx.time * 2 * Math.PI) / b.scanPeriod + this.seed * 2) : 0;
       this.face(bearing(g.position, p) + scan, dt);
-      const delta = { x: (p.x - g.position.x) * step / d, z: (p.z - g.position.z) * step / d };
+      const delta = { x: ((p.x - g.position.x) * step) / d, z: ((p.z - g.position.z) * step) / d };
       const next = ctx.world.moveCircle(g.position, delta, guardRadius);
       if (!ctx.world.isWalkable(next) || distance(next, p) >= d) return this.locked(ctx);
       g.speed = distance(next, g.position) / dt;
@@ -261,6 +347,12 @@ class Guard {
     const g = this.state;
     g.speed = 0;
     if (g.bark && g.bark.until <= ctx.time) delete g.bark;
+    if (g.crossing) {
+      if (ctx.time < g.crossing.end) return;
+      if (ctx.world.isWalkable(g.crossing.to)) g.position = { ...g.crossing.to };
+      else this.path.length = 0;
+      g.crossing = undefined;
+    }
     if (this.sedated(ctx, dt)) return;
     this.sense(ctx, dt, team);
     switch (g.mood) {
@@ -293,7 +385,7 @@ class Guard {
         } else if (ctx.time >= this.until) {
           if (this.strong) this.search(ctx);
           else this.resume(ctx);
-        } else g.facing += dt * 2 * Math.PI / b.inspect;
+        } else g.facing += (dt * 2 * Math.PI) / b.inspect;
         return;
       case 'search':
         if (ctx.time >= this.until) this.resume(ctx);
@@ -301,7 +393,11 @@ class Guard {
         else if (this.move(ctx, dt, this.checks[0], b.investigate) !== 'moving') this.checks.shift();
         return;
       case 'alert':
-        if (sameFloor(g.position,ctx.player.position) && distance(g.position, ctx.player.position) <= b.catch && ctx.world.hasLineOfSight(g.position, ctx.player.position)) {
+        if (
+          sameFloor(g.position, ctx.player.position) &&
+          distance(g.position, ctx.player.position) <= b.catch &&
+          ctx.world.hasLineOfSight(g.position, ctx.player.position)
+        ) {
           ctx.failMission('Caught by ' + this.def.name);
         } else if (ctx.time >= this.until) this.search(ctx);
         else if (this.move(ctx, dt, this.goal, b.run) === 'arrived') g.facing += dt;
@@ -310,20 +406,25 @@ class Guard {
 }
 
 export function createGuardSystem(level: LevelDefinition): GuardSystem {
-  const paths = new Pathfinder(Math.max(...level.tiles.map(row => row.length)), level.tiles.length);
+  const paths = new Pathfinder(Math.max(...level.tiles.map((row) => row.length)), level.tiles.length);
   const team = level.guards.map((def, i) => new Guard(def, paths, i));
   return {
-    guards: team.map(guard => guard.state),
+    guards: team.map((guard) => guard.state),
     update(dt, ctx) {
+      paths.beginTick();
       for (const report of ctx.stimuli) {
         if (report.kind !== 'camera') {
           for (const guard of team) guard.react(ctx, report);
           continue;
         }
         let nearest: Guard | undefined;
+        const score = (g: Guard) =>
+          distance(g.state.position, report.position) +
+          12 * Math.abs(floorOf(g.state.position) - floorOf(report.position)) +
+          (ctx.world.interiorAt(g.state.position)?.id === ctx.world.interiorAt(report.position)?.id ? 0 : 16);
         for (const guard of team) {
           if (guard.state.mood === 'down' || guard.state.mood === 'alert') continue;
-          if (!nearest || distance(guard.state.position, report.position) < distance(nearest.state.position, report.position)) nearest = guard;
+          if (!nearest || score(guard) < score(nearest)) nearest = guard;
         }
         nearest?.investigate(ctx, report.position, true);
       }
@@ -333,9 +434,10 @@ export function createGuardSystem(level: LevelDefinition): GuardSystem {
         if (guard.state.mood === 'alert' && guard.state.bark) warning = true;
       }
       // The desktop has one subtitle slot. Don't let a radio reply mask the alert.
-      if (warning) for (const { state } of team) {
-        if (state.mood !== 'alert' && state.bark) delete state.bark;
-      }
+      if (warning)
+        for (const { state } of team) {
+          if (state.mood !== 'alert' && state.bark) delete state.bark;
+        }
     },
   };
 }

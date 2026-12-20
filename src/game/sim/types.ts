@@ -32,6 +32,9 @@ export interface PlayerState {
 
 export interface GuardState {
   tagged?: boolean;
+  dead?: boolean;
+  staggered?: boolean;
+  crossing?: { from: Point; to: Point; start: number; end: number };
   id: string;
   position: Point;
   facing: number;
@@ -104,7 +107,10 @@ export interface MissionState {
 }
 
 export type GuardStimulus =
-  { kind: 'camera'; position: Point } | { kind: 'dart'; guardId: string } | { kind: 'emp'; position: Point; radius: number };
+  | { kind: 'hit'; guardId: string; method: 'pistol' | 'knife' | 'knuckles' | 'c4' }
+  | { kind: 'camera'; position: Point }
+  | { kind: 'dart'; guardId: string }
+  | { kind: 'emp'; position: Point; radius: number };
 
 /** Read/write view of the world passed to AI and stealth systems every tick. */
 export interface SimContext {

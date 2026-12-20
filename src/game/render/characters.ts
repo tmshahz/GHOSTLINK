@@ -64,8 +64,27 @@ export class Actor {
   guard(g: GuardState, time: number) {
     this.rig.root.position.set(g.position.x, elevation(g.position), g.position.z);
     this.rig.root.rotation.y = -g.facing;
+    if (g.crossing) {
+      const { to, start, end } = g.crossing;
+      this.rig.root.position.lerp(
+        new THREE.Vector3(to.x, elevation(to), to.z),
+        THREE.MathUtils.smoothstep(time, start, end),
+      );
+    }
     this.animate(
-      g.mood === 'down' ? 'down-unconscious' : g.speed > 2.6 ? 'run' : g.speed > 0.01 ? 'walk' : 'idle',
+      g.dead
+        ? 'down-dead'
+        : g.crossing
+          ? 'climb'
+          : g.staggered
+            ? 'stagger'
+            : g.mood === 'down'
+              ? 'down-unconscious'
+              : g.speed > 2.6
+                ? 'run'
+                : g.speed > 0.01
+                  ? 'walk'
+                  : 'idle',
       time,
       g.speed / 3.4,
     );
