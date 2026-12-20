@@ -3,10 +3,12 @@
  * of truth; this table maps its characters to what the phone map draws. Characters the phone
  * doesn't know fall back to a neutral floor, so a new tile never breaks the map.
  *
- * v3 characters used by the mock estate (keep in step with the game's legend when it lands):
- *   '"' grass   ':' gravel path   '~' water   '=' deck / pier   't' tree or hedge (tall)
- *   's' stairs  'H' ladder        'c' climb spot   'w' window   'v' crawl tile (prone only)
- *   'b' balcony / terrace (open-air floor on an upper storey)
+ * From the game's legend: ' ' void, ',' 'P' ground, '.' floor, '_' doorway, 'X' exit, '#' wall,
+ * 'F' fence, 'G' cage, 'C' 'k' 'A' 'J' low cover, 'h' hedge, 'R' 'T' 'S' 'V' tall, 'D' door,
+ * 'g' garden, 'p' path, 'b' boardwalk, '~' water, '=' terrace, '^' stair or ladder landing,
+ * 'W' window, 'v' crawl duct.
+ * Phone-only extras the mock uses (the game draws these as props or links, not tiles):
+ * 't' tree, 'H' ladder, 'c' climb spot.
  */
 export type TileKind =
   | 'void'
@@ -29,40 +31,49 @@ export type TileKind =
   | 'climb'
   | 'window'
   | 'crawl'
-  | 'balcony';
+  | 'terrace'
+  | 'hedge';
 
 const KIND: Record<string, TileKind> = {
   ' ': 'void',
   ',': 'ground',
   P: 'ground',
-  '"': 'grass',
-  ':': 'path',
+  g: 'grass',
+  p: 'path',
+  b: 'deck',
   '~': 'water',
-  '=': 'deck',
+  '=': 'terrace',
   '.': 'floor',
   _: 'doorway',
   X: 'exit',
   '#': 'wall',
   F: 'fence',
+  G: 'fence',
   C: 'low',
   k: 'low',
   A: 'low',
+  J: 'low',
+  h: 'hedge',
   R: 'tall',
   T: 'tall',
   S: 'tall',
   V: 'tall',
-  t: 'tree',
   D: 'door',
-  s: 'stairs',
+  '^': 'stairs',
+  W: 'window',
+  v: 'crawl',
+  t: 'tree',
   H: 'ladder',
   c: 'climb',
-  w: 'window',
-  v: 'crawl',
-  b: 'balcony',
 };
 
 export function tileKind(ch: string): TileKind {
   return KIND[ch] ?? 'floor';
+}
+
+/** True when the phone has its own entry for this character (instead of the floor fallback). */
+export function knowsTile(ch: string): boolean {
+  return Object.prototype.hasOwnProperty.call(KIND, ch);
 }
 
 export const TILE_COLOR: Record<TileKind, string | null> = {
@@ -86,7 +97,8 @@ export const TILE_COLOR: Record<TileKind, string | null> = {
   climb: '#1d5566',
   window: '#4b7f96',
   crawl: '#3d3220',
-  balcony: '#101d24',
+  terrace: '#101d24',
+  hedge: '#173523',
 };
 
 /** Blocks every line of sight (used by the mock's cameras). */
@@ -95,5 +107,5 @@ export function blocksSight(kind: TileKind): boolean {
 }
 
 export function lowCover(kind: TileKind): boolean {
-  return kind === 'low';
+  return kind === 'low' || kind === 'hedge';
 }

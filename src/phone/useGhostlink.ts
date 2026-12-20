@@ -106,6 +106,10 @@ export function useGhostlink(code: string | null): GhostlinkState {
       },
       onData: (e) => {
         dispatch(e);
+        // A new MAP is a (re)started mission, maybe without a reconnect (the game's retry):
+        // the game has forgotten the feed, so ask again. If the camera is gone or not
+        // watchable any more, the next SESSION_STATE clears it.
+        if (e.type === 'MAP' && watchingRef.current) client.send({ type: 'WATCH_CAMERA', cameraId: watchingRef.current });
         if (e.type === 'COMMS') buzz(30);
         else if (e.type === 'ALERT_LEVEL_CHANGED') buzz([80, 60, 80]);
         else if (e.type === 'HACK_PROMPT') buzz([40, 40, 40]);

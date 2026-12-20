@@ -161,14 +161,6 @@ export function DeviceIcon({ type, size = 18 }: { type: DeviceType; size?: numbe
       </svg>
     );
   }
-  if (type === 'terminal') {
-    return (
-      <svg {...props}>
-        <rect x="4" y="5" width="16" height="11" rx="1" />
-        <path d="M8 20h8M12 16v4" />
-      </svg>
-    );
-  }
   return (
     <svg {...props}>
       <circle cx="12" cy="12" r="6" />

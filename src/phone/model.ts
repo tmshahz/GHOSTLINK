@@ -307,6 +307,11 @@ export function reasonText(reason: string | undefined): string {
     'breach-failed': 'Breach failed: security logged it',
     aborted: 'Aborted',
     'hack-expired': 'Too late: the operative moved off the camera',
+    'invalid-prompt': 'Too late: the operative moved off the camera',
+    'hack-failed': 'Hack failed: security logged it',
+    'invalid-hack': 'The game did not accept that hack',
+    'doorway-blocked': 'Someone is in the doorway',
+    unsupported: 'Not possible on that device',
   };
   return known[reason] ?? reason.replace(/-/g, ' ');
 }

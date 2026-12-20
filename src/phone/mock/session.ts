@@ -278,9 +278,6 @@ export class MockSession {
         this.result(e.requestId, this.hackFinished(e.kind, e.targetId, e.hackId, e.result));
         this.emitState();
         return;
-      case 'HACK_COMPLETED':
-        this.result(e.requestId, { accepted: false, reason: 'unsupported' });
-        return;
     }
   }
 
@@ -852,7 +849,6 @@ export class MockSession {
         facing: Math.round(p.facing * 100) / 100,
         stance: p.stance,
         uplink: p.uplink,
-        accessPoint: null,
         building: p.building,
         floor: p.floor,
         breachable,
@@ -924,6 +920,8 @@ export class MockSession {
         return 1.7;
       case 'C':
         return 0.95;
+      case 'h':
+        return 1.1;
       case 'k':
         return 0.8;
       case 'S':
@@ -933,7 +931,7 @@ export class MockSession {
         return building && floor > 0 ? 1.1 : 2.4;
       case 'D':
         return 2.4;
-      case 'w':
+      case 'W':
         return 3.2;
       default:
         return 1;

@@ -48,10 +48,10 @@ function warehouse(): BuildingDef {
   f0.fill(56, 112, 3, 3, 'C').fill(36, 116, 4, 2, 'C').fill(46, 122, 2, 4, 'C').fill(62, 120, 4, 2, 'C').fill(66, 126, 3, 3, 'C');
   f0.fill(52, 116, 2, 3, 'T');
   f0.fill(74, 95, 4, 1, 'k');
-  f0.fill(76, 108, 4, 4, 's');
+  f0.fill(76, 108, 4, 4, '^');
   f0.fill(40, 131, 2, 1, 'D').set(28, 100, 'D').set(60, 92, 'D');
-  for (const x of [60, 66, 72]) f0.set(x, 131, 'w');
-  for (const z of [112, 118, 124]) f0.set(83, z, 'w');
+  for (const x of [60, 66, 72]) f0.set(x, 131, 'W');
+  for (const z of [112, 118, 124]) f0.set(83, z, 'W');
 
   const f1 = new Grid(X, Z, W, H, '.').box(X, Z, W, H);
   f1.hline(28, 107, 56).hline(28, 112, 56);
@@ -62,10 +62,10 @@ function warehouse(): BuildingDef {
   f1.fill(38, 98, 5, 2, 'k').fill(58, 95, 1, 10, 'S').fill(66, 95, 1, 10, 'S').fill(73, 94, 6, 1, 'R');
   for (const z of [115, 119, 123, 127]) f1.fill(31, z, 4, 1, 'k').fill(43, z, 4, 1, 'k');
   f1.fill(64, 116, 6, 2, 'k');
-  f1.fill(76, 108, 4, 4, 's');
-  for (const x of [40, 62]) f1.set(x, 92, 'w');
-  for (const x of [45, 70]) f1.set(x, 131, 'w');
-  f1.set(83, 122, 'w').set(83, 100, 'w');
+  f1.fill(76, 108, 4, 4, '^');
+  for (const x of [40, 62]) f1.set(x, 92, 'W');
+  for (const x of [45, 70]) f1.set(x, 131, 'W');
+  f1.set(83, 122, 'W').set(83, 100, 'W');
 
   return {
     id: 'warehouse',
@@ -108,7 +108,7 @@ function thirdBuilding(): BuildingDef {
   const Z = 94;
   const W = 46;
   const H = 34;
-  const stairwell = (g: Grid) => g.vline(197, 94, 8).hline(197, 101, 9).set(197, 99, '_').fill(199, 96, 4, 4, 's');
+  const stairwell = (g: Grid) => g.vline(197, 94, 8).hline(197, 101, 9).set(197, 99, '_').fill(199, 96, 4, 4, '^');
 
   const f0 = new Grid(X, Z, W, H, '.').box(X, Z, W, H);
   f0.hline(160, 114, 46).set(170, 114, '_').set(195, 114, '_');
@@ -118,16 +118,16 @@ function thirdBuilding(): BuildingDef {
   for (const z of [98, 102, 106, 110]) f0.fill(164, z, 15, 1, 'k');
   for (const z of [104, 108]) f0.fill(186, z, 9, 1, 'k');
   f0.fill(182, 127, 2, 1, 'D').set(160, 110, 'D').set(170, 94, 'D');
-  for (const x of [166, 198]) f0.set(x, 127, 'w');
-  f0.set(160, 100, 'w').set(205, 110, 'w').set(205, 120, 'w');
+  for (const x of [166, 198]) f0.set(x, 127, 'W');
+  f0.set(160, 100, 'W').set(205, 110, 'W').set(205, 120, 'W');
 
   const f1 = new Grid(X, Z, W, H, '.').box(X, Z, W, H);
   f1.vline(190, 94, 34).set(190, 110, '_').set(190, 120, '_');
   stairwell(f1);
   for (const z of [98, 103, 108, 113, 118, 123]) f1.fill(163, z, 3, 1, 'k').fill(176, z, 3, 1, 'k');
   f1.fill(194, 112, 6, 4, 'k');
-  for (const x of [170, 180]) f1.set(x, 94, 'w');
-  for (const x of [168, 198]) f1.set(x, 127, 'w');
+  for (const x of [170, 180]) f1.set(x, 94, 'W');
+  for (const x of [168, 198]) f1.set(x, 127, 'W');
 
   const b = new Grid(X, Z, W, H, '.').box(X, Z, W, H);
   b.vline(181, 94, 34).set(181, 100, '_');
@@ -188,7 +188,7 @@ function mainBuilding(): BuildingDef {
   const Z = 16;
   const W = 100;
   const H = 50;
-  const stairs = (g: Grid) => g.fill(117, 36, 6, 4, 's');
+  const stairs = (g: Grid) => g.fill(117, 36, 6, 4, '^');
 
   const f0 = new Grid(X, Z, W, H, '.').box(X, Z, W, H);
   f0.vline(100, 16, 50).set(100, 30, '_').set(100, 55, '_');
@@ -202,12 +202,12 @@ function mainBuilding(): BuildingDef {
   f0.fill(104, 50, 2, 2, 'C').fill(134, 50, 2, 2, 'C').fill(104, 60, 2, 2, 'C').fill(134, 60, 2, 2, 'C');
   f0.fill(146, 48, 3, 6, 'T').fill(156, 48, 3, 6, 'T').fill(146, 20, 1, 16, 'S');
   f0.fill(119, 65, 2, 1, 'D').set(70, 52, 'D').set(169, 52, 'D').set(110, 16, 'D').set(130, 16, 'D').fill(154, 65, 4, 1, 'D');
-  for (const x of [80, 90, 130, 150, 162]) f0.set(x, 65, 'w');
-  for (const x of [80, 90, 150, 160]) f0.set(x, 16, 'w');
-  f0.set(70, 25, 'w').set(70, 34, 'w').set(169, 25, 'w');
+  for (const x of [80, 90, 130, 150, 162]) f0.set(x, 65, 'W');
+  for (const x of [80, 90, 150, 160]) f0.set(x, 16, 'W');
+  f0.set(70, 25, 'W').set(70, 34, 'W').set(169, 25, 'W');
 
   // Floor 1: footprint x 76..163, z 16..59; the rest of the roof below is a terrace.
-  const f1 = new Grid(X, Z, W, H, 'b').box(X, Z, W, H, 'F');
+  const f1 = new Grid(X, Z, W, H, '=').box(X, Z, W, H, 'F');
   f1.fill(76, 16, 88, 44, '.').box(76, 16, 88, 44);
   f1.vline(100, 16, 44).set(100, 28, '_').set(100, 50, '_');
   f1.vline(140, 16, 44).set(140, 28, '_').set(140, 50, '_');
@@ -218,11 +218,11 @@ function mainBuilding(): BuildingDef {
   f1.fill(104, 45, 32, 1, 'k').fill(104, 49, 1, 6, 'R').fill(135, 49, 1, 6, 'R');
   for (const x of [144, 150, 156]) f1.fill(x, 20, 1, 34, 'S');
   f1.fill(80, 62, 2, 2, 'C').fill(110, 62, 2, 2, 'C').fill(130, 62, 2, 2, 'C').fill(158, 62, 2, 2, 'C');
-  for (const x of [84, 96, 144, 156]) f1.set(x, 59, 'w');
+  for (const x of [84, 96, 144, 156]) f1.set(x, 59, 'W');
 
   // Floor 2: footprint x 88..151, z 16..47; a second terrace on floor 1's roof.
   const f2 = new Grid(X, Z, W, H, ' ');
-  f2.fill(76, 16, 88, 44, 'b').box(76, 16, 88, 44, 'F');
+  f2.fill(76, 16, 88, 44, '=').box(76, 16, 88, 44, 'F');
   f2.fill(88, 16, 64, 32, '.').box(88, 16, 64, 32);
   f2.vline(109, 16, 32).vline(131, 16, 32).set(109, 40, '_').set(131, 40, '_');
   f2.hline(109, 31, 23).set(120, 31, 'D');
@@ -230,7 +230,7 @@ function mainBuilding(): BuildingDef {
   stairs(f2);
   f2.fill(112, 18, 1, 10, 'R').fill(128, 18, 1, 10, 'R').fill(118, 22, 4, 2, 'k');
   f2.fill(92, 20, 8, 2, 'k').fill(92, 30, 2, 10, 'S').fill(136, 22, 8, 5, 'k');
-  for (const x of [96, 140]) f2.set(x, 47, 'w');
+  for (const x of [96, 140]) f2.set(x, 47, 'W');
   f2.fill(100, 52, 2, 2, 'C').fill(140, 52, 2, 2, 'C');
 
   return {
@@ -287,15 +287,15 @@ function mainBuilding(): BuildingDef {
 // ---------------------------------------------------------------------------
 function grounds(buildings: BuildingDef[]): Grid {
   const g = new Grid(0, 0, ESTATE_W, ESTATE_H, ' ');
-  g.fill(0, 0, ESTATE_W, 166, '"');
-  g.fill(0, 166, ESTATE_W, 6, '=');
+  g.fill(0, 0, ESTATE_W, 166, 'g');
+  g.fill(0, 166, ESTATE_W, 6, 'b');
   g.fill(0, 172, ESTATE_W, 18, '~');
-  g.fill(40, 172, 6, 15, '=').fill(110, 172, 8, 17, '=').fill(180, 172, 6, 15, '=');
+  g.fill(40, 172, 6, 15, 'b').fill(110, 172, 8, 17, 'b').fill(180, 172, 6, 15, 'b');
   g.fill(47, 175, 3, 9, 'T').fill(119, 177, 3, 10, 'T').fill(187, 176, 3, 8, 'T');
   g.fill(30, 167, 2, 3, 'C').fill(70, 167, 2, 2, 'C').fill(96, 168, 2, 2, 'C').fill(140, 167, 3, 2, 'C').fill(160, 168, 2, 2, 'C');
 
   // The slope up from the water: a stepped path and a service ramp.
-  g.fill(111, 151, 8, 15, ':').fill(111, 156, 8, 4, 's');
+  g.fill(111, 151, 8, 15, 'p').fill(111, 156, 8, 4, '^');
   g.fill(200, 151, 8, 15, ',');
 
   // Estate wall with the south gate and the service gate.
@@ -315,7 +315,7 @@ function grounds(buildings: BuildingDef[]): Grid {
 
   // Hedges along the drive (low cover) with gaps.
   for (let z = 84; z < 141; z++) {
-    if ((z - 84) % 12 < 9) g.set(110, z, 'C').set(121, z, 'C');
+    if ((z - 84) % 12 < 9) g.set(110, z, 'h').set(121, z, 'h');
   }
   // Garden walls and planters in the yard.
   g.fill(70, 140, 20, 1, 'C').fill(140, 140, 20, 1, 'C').fill(20, 60, 1, 10, 'C').fill(176, 20, 1, 10, 'C');
@@ -331,7 +331,7 @@ function grounds(buildings: BuildingDef[]): Grid {
   // Trees: seeded scatter on open grass, away from roads and buildings.
   const r = rng(7);
   const clear = (x: number, z: number) => {
-    for (let dz = -3; dz <= 4; dz++) for (let dx = -3; dx <= 4; dx++) if (g.get(x + dx, z + dz) !== '"') return false;
+    for (let dz = -3; dz <= 4; dz++) for (let dx = -3; dx <= 4; dx++) if (g.get(x + dx, z + dz) !== 'g') return false;
     return true;
   };
   for (let i = 0; i < 900; i++) {

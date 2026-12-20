@@ -10,8 +10,10 @@
  *
  * v3 (docs/vision-v2.md): floors and buildings, tagging, camera feeds on the phone, placed
  * devices fired from the phone, building breach without terminals, quick camera hacks.
- * v3 is ADDITIVE: new fields are optional so the v2 game and phone still compile. The v3
- * game always sends them. Fields marked "v2, remove after v3" go once both sides moved over.
+ * Both sides speak v3. The v3 fields stay optional in the types, but the v3 game always sends
+ * them. Two v2 leftovers remain only because the game's Annex test fixture still uses them:
+ * `player.accessPoint` (now optional; the phone ignores it) and the 'terminal' device type.
+ * They go when the game drops terminals. HACK_COMPLETED is gone: use HACK_FINISHED.
  */
 
 export const PROTOCOL_VERSION = 3;
@@ -25,7 +27,7 @@ export interface Vec2 {
 export type NetworkZoneId = 'admin' | 'security' | 'utilities' | 'vault' | 'exterior' | (string & {});
 export type Stance = 'stand' | 'crouch' | 'prone';
 export type AlertLevel = 0 | 1 | 2 | 3;
-/** 'charge' = a device the operative placed in the world (C4, noise-maker, EMP). 'terminal': v2, remove after v3. */
+/** 'charge' = a device the operative placed in the world (C4, noise-maker, EMP). 'terminal': v2, only in the Annex test fixture; remove with it. */
 export type DeviceType = 'camera' | 'door' | 'light' | 'terminal' | 'sensor' | 'charge';
 export type MissionStatus = 'briefing' | 'active' | 'complete' | 'failed';
 export type ItemKind =
@@ -149,8 +151,8 @@ export interface CompanionSnapshot {
     stance: Stance;
     /** True while the operative is in the uplink stance (phone engaged). */
     uplink: boolean;
-    /** v2, remove after v3: terminal device id the operative is close enough to use, or null. */
-    accessPoint: string | null;
+    /** v2, Annex fixture only, remove with terminals: terminal device id in range, or null. The phone ignores it. */
+    accessPoint?: string | null;
     /** v3: building the operative is inside, or null outdoors. */
     building?: string | null;
     floor?: FloorIndex;
@@ -181,6 +183,8 @@ export type HackKind = 'breach' | 'camera';
 export type HackOutcome = 'clean' | 'noisy' | 'partial' | 'failed' | 'aborted';
 
 export interface HackResult {
+  /** 'aborted': the player backed out. The game answers ACTION_RESULT { accepted: false, reason: 'aborted' }
+   *  and changes nothing else (no trace, no alert). A camera prompt is used up. */
   outcome: HackOutcome;
   /** Trace the minigame generated, 0..100. */
   traceAdded: number;
@@ -225,17 +229,7 @@ export type CompanionToGameEvent =
   | { type: 'TAG_ENEMY'; requestId: string; enemyId: string; viaCameraId: string }
   /** v3: a hack minigame finished. For 'breach', targetId = building id (phone starts it when
    *  player.breachable is set). For 'camera', hackId comes from the HACK_PROMPT. */
-  | { type: 'HACK_FINISHED'; requestId: string; kind: HackKind; targetId: string; hackId?: string; result: HackResult }
-  /** v2, remove after v3. */
-  | {
-      type: 'HACK_COMPLETED';
-      requestId: string;
-      /** Terminal device the hack was run through. */
-      accessPointId: string;
-      /** Device the hack targets (e.g. a camera). */
-      targetDeviceId: string;
-      result: HackResult;
-    };
+  | { type: 'HACK_FINISHED'; requestId: string; kind: HackKind; targetId: string; hackId?: string; result: HackResult };
 
 // ---------------------------------------------------------------------------
 // Game -> Phone

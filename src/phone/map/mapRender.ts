@@ -278,12 +278,15 @@ export function drawMap(ctx: CanvasRenderingContext2D, size: Size, view: View, l
     spots.push({ target: { kind: 'extraction' }, x, y, r: 16 });
   }
 
-  // Devices.
+  // Devices. Zoomed out to the whole estate, a locked network's devices would bury the map
+  // (the estate has ~70 cameras), so the overview shows only what the phone controls.
+  const overview = sc < OVERVIEW_SCALE;
   for (const d of state.devices) {
     if (!visible(d)) continue;
     const [x, y] = S(d.position.x, d.position.z);
     if (x < -20 || y < -20 || x > size.w + 20 || y > size.h + 20) continue;
     const owned = d.actions.length > 0 || isOwned(state, d.zone);
+    if (overview && !owned && d.type !== 'charge') continue;
     drawDevice(ctx, d, x, y, owned, t, sc, d.id === scene.watching);
     spots.push({ target: { kind: 'device', id: d.id }, x, y, r: d.type === 'charge' ? 16 : 13 });
   }
@@ -380,7 +383,7 @@ export function drawMap(ctx: CanvasRenderingContext2D, size: Size, view: View, l
     const owned = isOwned(state, b.id);
     const text = `${b.name.toUpperCase()} · ${floorShort(sel)}${owned ? '' : ' · LOCKED'}`;
     const tw = ctx.measureText(text).width + 4;
-    const want = { x: Math.max(4, spot.x) - 2, y: Math.max(14, spot.y - 3) - 12, w: tw, h: 13 };
+    const want = { x: Math.max(2, Math.min(spot.x - 2, size.w - tw - 2)), y: Math.max(14, spot.y - 3) - 12, w: tw, h: 13 };
     const r = dodge(want, scene.reserved ?? [], size.w);
     ctx.fillStyle = 'rgba(4,7,10,0.75)';
     ctx.fillRect(r.x, r.y, r.w, r.h);
@@ -437,8 +440,16 @@ function drawCone(ctx: CanvasRenderingContext2D, S: (x: number, z: number) => [n
   }
 }
 
+/** Below this many pixels per metre the map is an overview: smaller glyphs, locked devices hidden. */
+export const OVERVIEW_SCALE = 2.6;
+
 function drawDevice(ctx: CanvasRenderingContext2D, d: DeviceSnapshot, x: number, y: number, owned: boolean, t: number, sc: number, watched: boolean) {
   ctx.save();
+  if (sc < OVERVIEW_SCALE && d.type !== 'charge') {
+    ctx.translate(x, y);
+    ctx.scale(0.65, 0.65);
+    ctx.translate(-x, -y);
+  }
   ctx.globalAlpha = owned ? 1 : 0.5;
   ctx.lineWidth = 1.5;
   switch (d.type) {
@@ -523,12 +534,6 @@ function drawDevice(ctx: CanvasRenderingContext2D, d: DeviceSnapshot, x: number,
       if (sc >= 4 && kind) label(ctx, kind === 'noise-maker' ? 'NOISE' : kind.toUpperCase(), x, y + 17, col);
       break;
     }
-    case 'terminal':
-      ctx.strokeStyle = C.ghost;
-      ctx.strokeRect(x - 5, y - 5, 10, 10);
-      ctx.fillStyle = C.ghost;
-      ctx.fillRect(x - 1.5, y - 1.5, 3, 3);
-      break;
     default:
       ctx.fillStyle = C.dim;
       ctx.beginPath();
