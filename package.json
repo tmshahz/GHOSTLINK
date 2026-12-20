@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "log": "node scripts/agent-log.mjs"
+    "log": "node scripts/agent-log.mjs",
+    "map": "node scripts/render-map.mjs"
   },
   "dependencies": {
     "qrcode": "^1.5.4",

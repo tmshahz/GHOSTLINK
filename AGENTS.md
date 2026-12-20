@@ -61,14 +61,13 @@ agents/                          task board, task cards, reports, timeline (see 
 
 Several agents work in parallel. **Only edit files in your lane.** Your task card names it exactly. If you need something outside your lane, write it in your report instead of editing.
 
-| Lane | Usual owner | Files |
+| Lane | Owner (from 2026-12-20) | Files |
 |---|---|---|
-| Foundation, level design, rendering, integration, contract | Claude Code | `src/shared/**`, `src/game/level/**`, `src/game/render/**`, `src/game/sim/**`, `src/game/net/**`, `src/game/ui/**`, `src/game/main.ts`, `src/game/input.ts`, `server/**` |
-| Guard brain, perception, cameras, tracking, item use | Codex | `src/game/ai/**`, `src/game/stealth/**`, `src/game/items/**` |
-| Phone companion UI | Grok (Cursor) | `src/phone/**` except `src/phone/hacking/**`, `phone.html` |
-| Signal Weave minigame | Grok (Cursor) | `src/phone/hacking/**` |
+| Game: sim, world/floors, level data, AI, stealth, items, rendering, camera, input, desktop UI, game side of the bridge | Codex | `src/game/**` except `src/game/render/models/**` |
+| Close-up character and prop models | Grok (Cursor) | `src/game/render/models/**` |
+| Phone companion + hack minigames, contract, relay, agent workspace, docs | Claude Code | `src/phone/**`, `phone.html`, `src/shared/**`, `server/**`, `agents/**`, `docs/**`, `scripts/**` |
 
-Changes to `src/shared/events.ts` (the contract) go through Claude Code. Claude Code merges every branch into `main`.
+The plan for Level 1 is `docs/vision-v2.md`. Changes to `src/shared/events.ts` (the contract) go through Claude Code. Codex may add **optional** fields there when it truly needs them, and must list each one in its report. Claude Code merges every branch into `main`.
 
 ## Decisions so far
 

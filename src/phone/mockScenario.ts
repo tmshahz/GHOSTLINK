@@ -24,6 +24,12 @@ const ITEM_NAMES: Record<ItemKind, string> = {
   'tranq-darts': 'Tranq darts',
   'noise-maker': 'Noise-maker',
   emp: 'EMP charge',
+  pistol: 'Pistol',
+  'pistol-ammo': 'Pistol rounds',
+  knife: 'Knife',
+  knuckles: 'Knuckle duster',
+  binoculars: 'Binoculars',
+  c4: 'C4 charge',
 };
 const ITEM_ORDER: ItemKind[] = ['tranq-pistol', 'noise-maker', 'emp'];
 const HACK_DISABLE: Record<string, number> = { clean: 25, noisy: 15, partial: 8 };

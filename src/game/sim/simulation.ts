@@ -48,6 +48,12 @@ export const ITEM_NAMES: Record<ItemKind, string> = {
   'tranq-darts': 'Tranq darts',
   'noise-maker': 'Noise-maker',
   'emp': 'EMP charge',
+  pistol: 'Pistol',
+  'pistol-ammo': 'Pistol rounds',
+  knife: 'Knife',
+  knuckles: 'Knuckle duster',
+  binoculars: 'Binoculars',
+  c4: 'C4 charge',
 };
 /** Order items appear in the kit (keys 1-3). */
 export const ITEM_ORDER: ItemKind[] = ['tranq-pistol', 'noise-maker', 'emp'];

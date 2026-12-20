@@ -7,21 +7,61 @@
  *  - Coordinates are world metres on the ground plane: x = east, z = south. 1 tile = 1 metre.
  *  - Angles are radians on the ground plane: direction = (cos a, sin a) in (x, z).
  *  - Change this file deliberately: both apps depend on it. Bump PROTOCOL_VERSION on breaking changes.
+ *
+ * v3 (docs/vision-v2.md): floors and buildings, tagging, camera feeds on the phone, placed
+ * devices fired from the phone, building breach without terminals, quick camera hacks.
+ * v3 is ADDITIVE: new fields are optional so the v2 game and phone still compile. The v3
+ * game always sends them. Fields marked "v2, remove after v3" go once both sides moved over.
  */
 
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 
 export interface Vec2 {
   x: number;
   z: number;
 }
 
-export type NetworkZoneId = 'admin' | 'security' | 'utilities' | 'vault';
-export type Stance = 'stand' | 'crouch';
+/** A network the phone can own. v3: 'exterior' (owned from the start) and one per building id. */
+export type NetworkZoneId = 'admin' | 'security' | 'utilities' | 'vault' | 'exterior' | (string & {});
+export type Stance = 'stand' | 'crouch' | 'prone';
 export type AlertLevel = 0 | 1 | 2 | 3;
-export type DeviceType = 'camera' | 'door' | 'light' | 'terminal' | 'sensor';
+/** 'charge' = a device the operative placed in the world (C4, noise-maker, EMP). 'terminal': v2, remove after v3. */
+export type DeviceType = 'camera' | 'door' | 'light' | 'terminal' | 'sensor' | 'charge';
 export type MissionStatus = 'briefing' | 'active' | 'complete' | 'failed';
-export type ItemKind = 'tranq-pistol' | 'tranq-darts' | 'noise-maker' | 'emp';
+export type ItemKind =
+  | 'tranq-pistol'
+  | 'tranq-darts'
+  | 'pistol'
+  | 'pistol-ammo'
+  | 'knife'
+  | 'knuckles'
+  | 'binoculars'
+  | 'noise-maker'
+  | 'emp'
+  | 'c4';
+
+/** Floor index inside a building: -1 basement, 0 ground, 1 first floor, ... Outdoors is 0. */
+export type FloorIndex = number;
+
+/** One floor of a building. Its tiles cover the building's rectangle only. */
+export interface FloorSnapshot {
+  index: FloorIndex;
+  name: string;
+  /** ASCII rows over the building rectangle (x..x+w, z..z+h), same legend as the level. */
+  tiles: string[];
+  rooms: { id: string; name: string; x: number; z: number; w: number; h: number }[];
+}
+
+export interface BuildingSnapshot {
+  id: string;
+  name: string;
+  /** Rectangle on the ground plane (world metres) the floors are drawn over. */
+  x: number;
+  z: number;
+  w: number;
+  h: number;
+  floors: FloorSnapshot[];
+}
 
 /** One entry of the operative's kit. 'tranq-darts' pickups are added to the pistol's count. */
 export interface InventoryItem {
@@ -42,6 +82,10 @@ export interface MapSnapshot {
   interiors: { id: string; name: string; x: number; z: number; w: number; h: number }[];
   /** Rooms (floor rectangles) for labels. */
   rooms: { id: string; name: string; x: number; z: number; w: number; h: number }[];
+  /** v3: buildings with every floor. `tiles` above is then the outdoor ground (floor 0). */
+  buildings?: BuildingSnapshot[];
+  /** v3: where the mission starts and ends (extraction). */
+  extraction?: Vec2;
 }
 
 export interface DeviceSnapshot {
@@ -52,8 +96,16 @@ export interface DeviceSnapshot {
   position: Vec2;
   /** Device-specific state, e.g. { on: true } for lights, { mode: 'disabled', secondsLeft: 12 } for cameras. */
   state: Record<string, string | number | boolean>;
-  /** Actions the phone may currently request with REQUEST_DEVICE_ACTION. Empty if the zone is not controlled. */
+  /** Actions the phone may currently request with REQUEST_DEVICE_ACTION. Empty if the zone is not controlled.
+   *  v3 examples: light 'toggle', door 'unlock'/'lock', camera 'watch', charge 'detonate'/'activate'/'trigger'. */
   actions: string[];
+  /** v3: building id, or null outdoors. */
+  building?: string | null;
+  floor?: FloorIndex;
+  /** v3 cameras: view direction and cone, for drawing on the map. */
+  facing?: number;
+  fov?: number;
+  range?: number;
 }
 
 export type TrackConfidence = 'confirmed' | 'stale';
@@ -67,20 +119,39 @@ export interface TrackedEnemy {
   /** Mission time (seconds) when last confirmed. Phone uses it to fade stale markers. */
   lastSeenAt: number;
   source: TrackSource;
+  floor?: FloorIndex;
+  /** v3: tagged by the operative (binoculars, aim, or from a feed). Tagged guards are tracked live. */
+  tagged?: boolean;
+  /** v3: what the guard is doing, as far as Ghostlink can tell. */
+  status?: 'calm' | 'suspicious' | 'searching' | 'alert' | 'down' | 'dead';
+}
+
+export interface Objective {
+  id: string;
+  text: string;
+  optional: boolean;
+  done: boolean;
 }
 
 export interface CompanionSnapshot {
   /** Mission time in seconds (scaled game time). */
   time: number;
-  mission: { status: MissionStatus; objective: string };
+  mission: { status: MissionStatus; objective: string; objectives?: Objective[] };
   player: {
     position: Vec2;
     facing: number;
     stance: Stance;
     /** True while the operative is in the uplink stance (phone engaged). */
     uplink: boolean;
-    /** Access point (terminal device id) the operative is close enough to use, or null. */
+    /** v2, remove after v3: terminal device id the operative is close enough to use, or null. */
     accessPoint: string | null;
+    /** v3: building the operative is inside, or null outdoors. */
+    building?: string | null;
+    floor?: FloorIndex;
+    /** v3: building id the phone may breach right now (inside it, not yet breached), else null. */
+    breachable?: string | null;
+    /** v3: what the operative is doing. */
+    activity?: 'idle' | 'moving' | 'climbing' | 'crawling' | 'aiming' | 'escorting' | 'hacking';
     /** Room id the operative is in, or null outdoors. */
     room: string | null;
     /** Personal flashlight on (makes the operative easier to see). */
@@ -97,6 +168,9 @@ export interface CompanionSnapshot {
   /** Only enemies Ghostlink has earned information about. Never the full guard list. */
   enemies: TrackedEnemy[];
 }
+
+/** v3: 'breach' unlocks a whole building's network; 'camera' is the quick hack that switches one camera off. */
+export type HackKind = 'breach' | 'camera';
 
 export type HackOutcome = 'clean' | 'noisy' | 'partial' | 'failed' | 'aborted';
 
@@ -121,6 +195,13 @@ export interface CommsMessage {
   time: number;
 }
 
+/** A guard visible in a camera frame, so the phone can tag them by tapping. Box is 0..1 of the image. */
+export interface FrameTarget {
+  enemyId: string;
+  box: [u: number, v: number, w: number, h: number];
+  tagged: boolean;
+}
+
 // ---------------------------------------------------------------------------
 // Phone -> Game
 // ---------------------------------------------------------------------------
@@ -132,6 +213,14 @@ export type CompanionToGameEvent =
   /** Choose the item the operative holds (null = hands free). */
   | { type: 'EQUIP_ITEM'; kind: ItemKind | null }
   | { type: 'REQUEST_DEVICE_ACTION'; requestId: string; deviceId: string; action: string }
+  /** v3: start/stop receiving CAMERA_FRAMEs from one camera (null = stop). Only cameras with 'watch'. */
+  | { type: 'WATCH_CAMERA'; cameraId: string | null }
+  /** v3: tag a guard seen in the feed of `viaCameraId`. Answered with ACTION_RESULT. */
+  | { type: 'TAG_ENEMY'; requestId: string; enemyId: string; viaCameraId: string }
+  /** v3: a hack minigame finished. For 'breach', targetId = building id (phone starts it when
+   *  player.breachable is set). For 'camera', hackId comes from the HACK_PROMPT. */
+  | { type: 'HACK_FINISHED'; requestId: string; kind: HackKind; targetId: string; hackId?: string; result: HackResult }
+  /** v2, remove after v3. */
   | {
       type: 'HACK_COMPLETED';
       requestId: string;
@@ -152,7 +241,13 @@ export type GameToCompanionEvent =
   | { type: 'ALERT_LEVEL_CHANGED'; level: AlertLevel; reason: string }
   | { type: 'INTEL_DISCOVERED'; intel: IntelEntry }
   | { type: 'COMMS'; message: CommsMessage }
-  | { type: 'ACTION_RESULT'; requestId: string; accepted: boolean; reason?: string };
+  | { type: 'ACTION_RESULT'; requestId: string; accepted: boolean; reason?: string }
+  /** v3: the operative pointed at a camera up close and pressed hack: the phone opens the quick hack. */
+  | { type: 'HACK_PROMPT'; hackId: string; kind: 'camera'; targetId: string; targetName: string; seed: number }
+  /** v3: one frame of the watched camera (JPEG data URL, small), about FEED_HZ times a second. */
+  | { type: 'CAMERA_FRAME'; cameraId: string; time: number; image: string; width: number; height: number; targets: FrameTarget[] };
 
 /** How often the game sends SESSION_STATE (Hz). Discrete events are sent immediately. */
 export const SNAPSHOT_HZ = 5;
+/** v3: camera feed frame rate (Hz) while the phone watches a camera. */
+export const FEED_HZ = 4;

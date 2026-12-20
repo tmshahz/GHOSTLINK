@@ -19,3 +19,8 @@ Append-only. Add lines with `npm run log -- <agent> <task> "<message>"`. Newest 
 | 2026-12-20 05:06 | grok | 005 | done on grok/005-signal-weave — Signal Weave minigame, 25 tests, typecheck green, clean office breach disabled stairwell camera |
 | 2026-12-20 05:10 | claude | 006 | review done: 003, 004, 005 merged together on review/merge-003-004-005, 59 tests green, awaiting owner OK to merge to main |
 | 2026-12-20 05:11 | claude | 006 | merged 003, 004, 005 and the review into main |
+| 2026-12-20 20:19 | claude | 007 | card ready for Codex: foundations v2 (third person, floors, tagging, feeds, breach) |
+| 2026-12-20 20:19 | claude | 008 | card ready for Codex: the Estate map (~240x190 m) |
+| 2026-12-20 20:19 | claude | 009 | card ready for Codex: guards across floors, full kit, mission |
+| 2026-12-20 20:19 | claude | 010 | card ready for Grok: close-up characters and props |
+| 2026-12-20 20:19 | claude | 011 | card ready: phone v2 (Claude) |

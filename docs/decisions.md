@@ -24,3 +24,10 @@ Short record of choices made while building, with the reason. Newest last. Brief
 | 18 | Kit: pickups by walking over them; 1–3 / Q to equip, phone `EQUIP_ITEM`, click to use at the mouse point. Tranq darts merge into the pistol's count. Using items is Codex's `ItemSystem`. | Sim owns ownership/counts; behaviour lives with the AI it affects. |
 | 19 | Doors (`D` tiles) are walls while locked and open when unlocked; locking is refused if someone stands in the doorway. | Simple, readable, no physics. |
 | 20 | Agent coordination lives in `agents/` (board, cards, reports, append-only log via `npm run log`). | One place everyone can see who did what and when. |
+| 21 | Level 1 is "The Estate" (docs/vision-v2.md): docks start/extraction, 3 buildings, ~240 × 190 m, main building 3 floors with setbacks. | Owner: room to roam, approach every building from several angles. Replaces the Annex. |
+| 22 | Over-the-shoulder third-person camera replaces the isometric view; walls full height, no cutaway (supersedes #6, #16). | Owner's direction. |
+| 23 | Floors as stacked grids with authored stairs/ladders/climb spots/crawl tiles ("2.5D"), no physics engine (extends #3). | Keeps the deterministic, tested sim and the guard brain. |
+| 24 | No terminals: the exterior network is owned from the start; a building's network needs a breach from inside it. Viewing cameras is remote; switching one off needs a close quick hack. Guards appear on the phone only when tagged or seen on a watched feed. | Information is earned (brief §4.3) and hacking puts you at risk inside. |
+| 25 | Lethal options allowed (pistol, knife, C4) alongside non-lethal (supersedes #14). Non-lethal runs become a challenge later. | Owner's direction. |
+| 26 | Camera feeds are small JPEG frames rendered by the laptop and sent at 4 Hz over the relay. | No second 3D renderer on the phone; fine on local Wi-Fi. |
+| 27 | Ownership from 2026-12-20: Codex = game (`src/game/**`), Grok = models (`src/game/render/models/**`), Claude = phone, contract, relay, orchestration and merges. | Owner wants the strongest available model on the game and Claude on the phone. |
