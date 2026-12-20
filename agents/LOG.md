@@ -24,3 +24,5 @@ Append-only. Add lines with `npm run log -- <agent> <task> "<message>"`. Newest 
 | 2026-12-20 20:19 | claude | 009 | card ready for Codex: guards across floors, full kit, mission |
 | 2026-12-20 20:19 | claude | 010 | card ready for Grok: close-up characters and props |
 | 2026-12-20 20:19 | claude | 011 | card ready: phone v2 (Claude) |
+| 2026-12-20 20:21 | claude | 011 | started on claude/011-phone-v2 (worktree ../GhostLink-claude-011) |
+| 2026-12-20 21:04 | claude | 011 | done on claude/011-phone-v2: v3 mock estate, map with floors and tap actions, camera feeds with tagging, kit triggers, breach, Shutter quick hack, relay cap 1 MiB. 100 tests, typecheck and build green. Report: reports/011-claude-phone-v2.md |

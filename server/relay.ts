@@ -10,7 +10,7 @@
  * same client interface (src/shared/relayClient.ts).
  */
 import { randomBytes, randomInt } from 'node:crypto';
-import type { ClientToRelay, RelayToClient } from '../src/shared/relayProtocol';
+import { RELAY_MAX_MESSAGE_BYTES, type ClientToRelay, type RelayToClient } from '../src/shared/relayProtocol';
 
 /** Minimal socket shape, so the hub can be unit-tested without real sockets. */
 export interface RelaySocket {
@@ -32,7 +32,7 @@ interface Membership {
   role: 'host' | 'phone';
 }
 
-const MAX_MESSAGE_BYTES = 64 * 1024;
+const MAX_MESSAGE_BYTES = RELAY_MAX_MESSAGE_BYTES;
 
 export interface RelayHubOptions {
   /** How long an empty room survives so a reloaded desktop/phone can reconnect. */

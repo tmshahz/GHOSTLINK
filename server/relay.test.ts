@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { RelayHub, type RelaySocket } from './relay';
-import type { RelayToClient } from '../src/shared/relayProtocol';
+import { RELAY_MAX_MESSAGE_BYTES, type RelayToClient } from '../src/shared/relayProtocol';
 
 function fakeSocket() {
   const inbox: RelayToClient[] = [];
@@ -38,6 +38,28 @@ describe('RelayHub', () => {
 
     hub.handleMessage(host, JSON.stringify({ op: 'send', data: 42 }));
     expect(last(phone)).toEqual({ op: 'data', data: 42 });
+  });
+
+  it('forwards an estate-sized MAP and rejects anything over the limit', () => {
+    const hub = new RelayHub();
+    const host = fakeSocket();
+    const phone = fakeSocket();
+    hub.handleMessage(host, JSON.stringify({ op: 'host' }));
+    const { code } = host.inbox[0] as { code: string };
+    hub.handleMessage(phone, JSON.stringify({ op: 'join', code }));
+
+    // 240 x 190 ground plus a few floors is well past the old 64 KB cap.
+    const tiles = Array.from({ length: 190 }, () => '"'.repeat(240));
+    const map = { type: 'MAP', map: { tiles, buildings: [{ floors: [{ tiles }, { tiles }] }] } };
+    const text = JSON.stringify({ op: 'send', data: map });
+    expect(text.length).toBeGreaterThan(64 * 1024);
+    expect(text.length).toBeLessThan(RELAY_MAX_MESSAGE_BYTES);
+    hub.handleMessage(host, text);
+    expect(last(phone)).toEqual({ op: 'data', data: map });
+
+    const huge = JSON.stringify({ op: 'send', data: 'x'.repeat(RELAY_MAX_MESSAGE_BYTES) });
+    hub.handleMessage(host, huge);
+    expect(last(host)).toEqual({ op: 'error', reason: 'bad-message' });
   });
 
   it('rejects unknown codes', () => {

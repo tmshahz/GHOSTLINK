@@ -4,6 +4,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import type { HackResult } from '../../shared/events';
+import { buzz } from '../haptics';
 import {
   computeTrace,
   createPulse,
@@ -40,11 +41,7 @@ const VIEW_H = 360;
 const HIT_R = 26;
 
 function haptic(ms = 10): void {
-  try {
-    navigator.vibrate?.(ms);
-  } catch {
-    /* ignore unsupported */
-  }
+  buzz(ms);
 }
 
 function layout(node: WeaveNode): { x: number; y: number } {

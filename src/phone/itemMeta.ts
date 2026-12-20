@@ -1,16 +1,16 @@
 import type { ItemKind } from '../shared/events';
 
 export const ITEM_HINT: Record<ItemKind, string> = {
-  'tranq-pistol': 'Tranq: click a guard on the laptop',
-  'tranq-darts': 'Darts feed the pistol. Pick them up on the laptop.',
-  'noise-maker': 'Noise-maker: click a spot on the laptop to throw',
-  emp: 'EMP: click a spot on the laptop to throw',
-  pistol: 'Pistol: loud and lethal',
-  'pistol-ammo': 'Rounds feed the pistol',
-  knife: 'Knife: lethal takedown up close',
-  knuckles: 'Knuckle duster: knockout up close',
-  binoculars: 'Binoculars: look and tag guards',
-  c4: 'C4: place it, detonate from the map',
+  'tranq-pistol': 'Silenced. Puts a guard to sleep. Aim on the laptop.',
+  'tranq-darts': 'Darts feed the tranquilizer pistol.',
+  pistol: 'Loud and lethal. Guards hear it from far away.',
+  'pistol-ammo': 'Rounds feed the pistol.',
+  knife: 'Lethal takedown from behind, up close.',
+  knuckles: 'Knockout takedown up close. Nobody dies.',
+  binoculars: 'Look at a guard and tag them: they show on the map.',
+  'noise-maker': 'Throw it, or place it and fire it from the phone.',
+  emp: 'Throw it, or place it and trigger it from the phone: cameras and lights go dark nearby.',
+  c4: 'Place it on the laptop, detonate it from the phone. Lethal near the blast.',
 };
 
 export const ITEM_SHORT: Record<ItemKind, string> = {
@@ -25,3 +25,10 @@ export const ITEM_SHORT: Record<ItemKind, string> = {
   binoculars: 'BINOCS',
   c4: 'C4',
 };
+
+/** What the count means for an item. */
+export function countLabel(kind: ItemKind, count: number): string {
+  if (kind === 'tranq-pistol' || kind === 'pistol') return `${count} rds`;
+  if (kind === 'knife' || kind === 'knuckles' || kind === 'binoculars') return '';
+  return `×${count}`;
+}

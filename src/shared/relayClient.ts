@@ -6,7 +6,7 @@
  * realtime service later, replace this class and keep its public surface.
  */
 import type { ClientToRelay, RelayToClient } from './relayProtocol';
-import { RELAY_PATH } from './relayProtocol';
+import { RELAY_MAX_MESSAGE_BYTES, RELAY_PATH } from './relayProtocol';
 
 export type LinkStatus =
   | 'connecting' // opening socket to relay
@@ -48,7 +48,13 @@ export class RelayClient<Out, In> {
 
   send(data: Out): void {
     if (this.ws?.readyState === WebSocket.OPEN && this.inRoom) {
-      this.ws.send(JSON.stringify({ op: 'send', data } satisfies ClientToRelay));
+      const text = JSON.stringify({ op: 'send', data } satisfies ClientToRelay);
+      if (text.length > RELAY_MAX_MESSAGE_BYTES) {
+        const type = (data as { type?: unknown } | null)?.type;
+        console.warn(`[relay] dropped ${String(type ?? 'message')}: ${text.length} chars is over the ${RELAY_MAX_MESSAGE_BYTES} limit`);
+        return;
+      }
+      this.ws.send(text);
     }
   }
 
@@ -117,6 +123,8 @@ export class RelayClient<Out, In> {
           } else if (msg.reason === 'replaced') {
             this.closed = true;
             this.setStatus('error', 'Another device took over this link.');
+          } else if (msg.reason === 'bad-message') {
+            console.warn('[relay] the relay rejected a message (too big or not JSON)');
           }
           break;
       }
