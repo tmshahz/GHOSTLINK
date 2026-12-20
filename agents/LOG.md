@@ -24,3 +24,5 @@ Append-only. Add lines with `npm run log -- <agent> <task> "<message>"`. Newest 
 | 2026-12-20 20:19 | claude | 009 | card ready for Codex: guards across floors, full kit, mission |
 | 2026-12-20 20:19 | claude | 010 | card ready for Grok: close-up characters and props |
 | 2026-12-20 20:19 | claude | 011 | card ready: phone v2 (Claude) |
+| 2026-12-20 20:21 | grok | 010 | started on grok/010-models |
+| 2026-12-20 20:32 | grok | 010 | done on grok/010-models — close-up characters, poses, props, preview page. 65 tests, typecheck green. Report: reports/010-grok-models.md |

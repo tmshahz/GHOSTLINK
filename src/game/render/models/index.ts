@@ -5,7 +5,9 @@
  * here. Grok replaces the placeholder bodies below with real models and poses, keeping every
  * exported name and signature. Procedural Three.js primitives only, no model files.
  */
-import * as THREE from 'three';
+import type * as THREE from 'three';
+import { createCharacter as buildCharacter } from './character';
+import { createProp as buildProp } from './props';
 
 export type CharacterKind = 'operative' | 'guard' | 'guard-heavy' | 'colonel' | 'prisoner';
 
@@ -64,47 +66,7 @@ export interface CharacterRig {
 }
 
 export function createCharacter(kind: CharacterKind): CharacterRig {
-  // PLACEHOLDER: capsule body with the joint hierarchy, no real posing.
-  const root = new THREE.Group();
-  const mat = new THREE.MeshStandardMaterial({ color: kind === 'operative' ? 0x1f252c : kind === 'prisoner' ? 0x6b5a4a : 0x2d3640, roughness: 0.8 });
-  const j = (parent: THREE.Object3D, x: number, y: number, z: number) => {
-    const o = new THREE.Object3D();
-    o.position.set(x, y, z);
-    parent.add(o);
-    return o;
-  };
-  const hips = j(root, 0, 0.95, 0);
-  const spine = j(hips, 0, 0.25, 0);
-  const head = j(spine, 0, 0.5, 0);
-  const armL = j(spine, 0, 0.42, -0.22);
-  const armR = j(spine, 0, 0.42, 0.22);
-  const forearmL = j(armL, 0, -0.3, 0);
-  const forearmR = j(armR, 0, -0.3, 0);
-  const handL = j(forearmL, 0, -0.28, 0);
-  const handR = j(forearmR, 0, -0.28, 0);
-  const legL = j(hips, 0, 0, -0.1);
-  const legR = j(hips, 0, 0, 0.1);
-  const shinL = j(legL, 0, -0.45, 0);
-  const shinR = j(legR, 0, -0.45, 0);
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 1.2, 4, 8), mat);
-  body.position.y = 0.9;
-  body.castShadow = true;
-  root.add(body);
-  const headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), mat);
-  head.add(headMesh);
-  return {
-    kind,
-    root,
-    joints: { hips, spine, head, armL, armR, forearmL, forearmR, handL, handR, legL, legR, shinL, shinR },
-    eyeHeight: 1.65,
-    pose() {},
-    hold() {},
-    dispose() {
-      body.geometry.dispose();
-      headMesh.geometry.dispose();
-      mat.dispose();
-    },
-  };
+  return buildCharacter(kind);
 }
 
 /** Props the level and items use. Each returns a group with its origin on the floor, centred. */
@@ -118,15 +80,25 @@ export type PropKind =
   | 'item-binoculars' | 'item-noise-maker' | 'item-emp' | 'item-c4' | 'data-drive';
 
 export function createProp(kind: PropKind, opts: { width?: number; depth?: number; height?: number; variant?: number } = {}): THREE.Group {
-  // PLACEHOLDER: a grey box of the requested size.
-  const g = new THREE.Group();
-  const w = opts.width ?? 1;
-  const d = opts.depth ?? 1;
-  const h = opts.height ?? 1;
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color: 0x555b63, roughness: 0.9 }));
-  m.position.y = h / 2;
-  m.castShadow = m.receiveShadow = true;
-  m.name = kind;
-  g.add(m);
-  return g;
+  return buildProp(kind, opts);
 }
+
+/** Added: lists for tools and tests. Does not change the original signatures. */
+export const CHARACTER_KINDS: readonly CharacterKind[] = ['operative', 'guard', 'guard-heavy', 'colonel', 'prisoner'];
+export const PROP_KINDS: readonly PropKind[] = [
+  'crate', 'crate-stack', 'barrel', 'pallet', 'container',
+  'car', 'van', 'truck', 'boat', 'jetty-post', 'bollard',
+  'lamp-post', 'bench', 'planter', 'hedge', 'tree', 'fence', 'gate',
+  'desk', 'chair', 'shelf', 'server-rack', 'filing-cabinet', 'sofa', 'bed', 'cage', 'table',
+  'door', 'window', 'railing', 'stairs', 'ladder', 'drainpipe', 'vent-grate', 'balcony-rail',
+  'security-camera', 'item-tranq-pistol', 'item-pistol', 'item-knife', 'item-knuckles',
+  'item-binoculars', 'item-noise-maker', 'item-emp', 'item-c4', 'data-drive',
+];
+export const POSE_NAMES: readonly PoseName[] = [
+  'idle', 'walk', 'run', 'crouch-idle', 'crouch-walk', 'prone-idle', 'prone-crawl',
+  'climb', 'aim-pistol', 'aim-binoculars', 'use-phone', 'takedown', 'throw', 'place',
+  'hold-hand', 'hide', 'stagger', 'down-unconscious', 'down-dead',
+];
+export const HELD_ITEMS: readonly HeldItem[] = [
+  'none', 'tranq-pistol', 'pistol', 'knife', 'knuckles', 'binoculars', 'noise-maker', 'emp', 'c4', 'phone', 'flashlight',
+];

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Ghostlink · model preview</title>
+    <style>
+      :root {
+        --bg: #05070a;
+        --panel: #0b1016;
+        --line: #1c2630;
+        --text: #c5d0d8;
+        --dim: #6d7c88;
+        --cyan: #2ad4ff;
+        --amber: #ffa53a;
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
+      #app { display: grid; grid-template-columns: 280px 1fr; height: 100%; }
+      aside { background: var(--panel); border-right: 1px solid var(--line); overflow: auto; padding: 14px 12px 24px; }
+      h1 { margin: 0 0 4px; font-size: 13px; letter-spacing: 0.16em; color: var(--cyan); font-weight: 600; }
+      .sub { color: var(--dim); margin-bottom: 14px; }
+      h2 { margin: 14px 0 6px; font-size: 10px; letter-spacing: 0.14em; color: var(--dim); font-weight: 600; }
+      .row { display: flex; flex-wrap: wrap; gap: 4px; }
+      button {
+        appearance: none; border: 1px solid var(--line); background: #10161d; color: var(--text);
+        font: inherit; padding: 6px 8px; cursor: pointer; min-height: 32px;
+      }
+      button:hover { border-color: #2a3c4a; }
+      button.on { border-color: var(--cyan); color: var(--cyan); }
+      label.sl { display: flex; align-items: center; gap: 8px; color: var(--dim); margin: 6px 0; }
+      input[type='range'] { flex: 1; }
+      #view { position: relative; }
+      canvas { display: block; width: 100%; height: 100%; }
+      #hud {
+        position: absolute; left: 12px; bottom: 12px; color: var(--dim); pointer-events: none;
+        text-shadow: 0 1px 2px #000;
+      }
+      #stats { color: var(--cyan); }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <aside>
+        <h1>GHOSTLINK</h1>
+        <div class="sub">model preview · night kit</div>
+        <h2>MODE</h2>
+        <div class="row" id="modes"></div>
+        <h2>CHARACTER</h2>
+        <div class="row" id="kinds"></div>
+        <h2>POSE</h2>
+        <div class="row" id="poses"></div>
+        <h2>HELD ITEM</h2>
+        <div class="row" id="items"></div>
+        <label class="sl">speed <input id="speed" type="range" min="0" max="1" step="0.01" value="0.45" /></label>
+        <label class="sl">turntable <input id="spin" type="checkbox" checked /></label>
+        <h2>PROP</h2>
+        <div class="row" id="props"></div>
+        <label class="sl">variant <input id="variant" type="range" min="0" max="3" step="1" value="0" /></label>
+      </aside>
+      <div id="view">
+        <div id="hud"><span id="stats">…</span><br />drag orbit · wheel zoom · night lighting matches the game</div>
+      </div>
+    </div>
+    <script type="module" src="./preview.ts"></script>
+  </body>
+</html>
