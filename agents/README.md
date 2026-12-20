@@ -8,6 +8,7 @@ agents/
   LOG.md         append-only timeline (one line per event, newest at the bottom)
   tasks/         one card per task: the full instructions + the prompt to paste
   reports/       one report per finished task, written by the agent that did it
+  playtests/     the owner's playtest notes (one file per session, from templates/playtest.md)
   templates/     blank task card and report
 ```
 
@@ -21,6 +22,10 @@ agents/
    ```
 4. **The agent writes its report** to `agents/reports/NNN-<agent>-<slug>.md` (use `templates/report.md`), commits it on its branch, and logs `done`.
 5. **Claude Code reviews and merges.** It reads the report and diff, merges into `main`, updates `BOARD.md` (status `merged`), and logs it.
+
+## The owner's part: playtest notes
+
+After a playtest, copy `templates/playtest.md` to `playtests/<date>-owner.md` (or fill in the one Claude Code prepared) and write freely. Tag each note `[bug]`, `[feel]`, `[idea]` or `[love]`. Then tell Claude Code "read my playtest notes": it turns them into task cards and puts them on the board. Rough notes are fine; voice-to-text is fine.
 
 Statuses: `ready` → `in progress` → `review` → `merged` (or `blocked` / `dropped`, with the reason in the log).
 
