@@ -1,7 +1,9 @@
 # 008 · The Estate
 
-**Agent** Codex · GPT-6  
-**Branch** `codex/007-009-estate` · design `ed00fb2` · implementation `60a39c9`  
+**Agent** Codex · GPT-6
+
+**Branch** `codex/007-009-estate` · design `ed00fb2` · implementation `60a39c9`
+
 **Started / finished** 2026-12-20 20:31 / 20:37 PKT
 
 ## What changed

@@ -1,7 +1,9 @@
 # 007 · Foundations v2
 
-**Agent** Codex · GPT-6  
-**Branch** `codex/007-009-estate` · `1c34100`  
+**Agent** Codex · GPT-6
+
+**Branch** `codex/007-009-estate` · `1c34100`
+
 **Started / finished** 2026-12-20 20:20 / 20:30 PKT
 
 ## What changed
