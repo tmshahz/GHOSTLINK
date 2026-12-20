@@ -21,6 +21,14 @@ export type RelayToClient =
   | { op: 'error'; reason: 'no-such-room' | 'bad-message' | 'bad-token' | 'replaced' };
 
 export const RELAY_PATH = '/relay';
+
+/**
+ * Largest relay message, in characters of the JSON envelope. The estate MAP (ground plus every
+ * floor of every building) is around 100 KB and a CAMERA_FRAME JPEG around 20–40 KB, so 64 KB
+ * was too small. Server and client both use this: the client drops (and warns about) anything
+ * bigger rather than have the socket closed under it.
+ */
+export const RELAY_MAX_MESSAGE_BYTES = 1024 * 1024;
 export const RELAY_INFO_PATH = '/relay-info';
 
 export interface RelayInfo {

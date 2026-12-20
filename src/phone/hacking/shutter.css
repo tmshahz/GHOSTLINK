@@ -1,0 +1,166 @@
+.shutter {
+  --ghost: #2ad4ff;
+  --hostile: #ff3b30;
+  --amber: #ffa53a;
+  --ink: #d3dde6;
+  --dim: #6d7a86;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  transition: box-shadow 0.2s, border-color 0.2s;
+}
+.shutter.hit {
+  box-shadow: 0 0 28px rgba(42, 212, 255, 0.35);
+}
+.shutter.miss {
+  border-color: rgba(255, 59, 48, 0.8);
+  box-shadow: 0 0 28px rgba(255, 59, 48, 0.35);
+  animation: shutter-shake 0.18s linear;
+}
+@keyframes shutter-shake {
+  25% { transform: translateX(-4px); }
+  75% { transform: translateX(4px); }
+}
+.shutter-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.shutter-time {
+  height: 6px;
+  background: #071018;
+  border: 1px solid rgba(42, 212, 255, 0.2);
+}
+.shutter-time span {
+  display: block;
+  height: 100%;
+  background: var(--ghost);
+  transition: width 0.08s linear;
+}
+.shutter-time span.low {
+  background: var(--hostile);
+}
+.shutter-pad {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  max-height: 52dvh;
+  margin: 0 auto;
+  padding: 0;
+  border: 1px solid rgba(42, 212, 255, 0.22);
+  background:
+    radial-gradient(circle at 50% 50%, rgba(42, 212, 255, 0.06), transparent 60%),
+    #05080c;
+  color: inherit;
+  touch-action: none;
+  cursor: pointer;
+}
+.shutter-pad svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.shutter .ring {
+  fill: none;
+  stroke-width: 10;
+}
+.shutter .ring.idle {
+  stroke: rgba(109, 122, 134, 0.22);
+  stroke-dasharray: 3 6;
+}
+.shutter .ring.active {
+  stroke: rgba(42, 212, 255, 0.18);
+}
+.shutter .ring.locked {
+  stroke: var(--ghost);
+  filter: drop-shadow(0 0 6px rgba(42, 212, 255, 0.7));
+}
+.shutter .gap {
+  fill: none;
+  stroke: var(--ghost);
+  stroke-width: 14;
+  stroke-linecap: butt;
+  filter: drop-shadow(0 0 8px rgba(42, 212, 255, 0.9));
+}
+.shutter .sweep line {
+  stroke: #fff;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.shutter .sweep circle {
+  fill: #fff;
+  filter: drop-shadow(0 0 6px #fff);
+}
+.shutter.miss .sweep line,
+.shutter.miss .sweep circle {
+  stroke: var(--hostile);
+  fill: var(--hostile);
+}
+.shutter .lens-ring {
+  fill: #071017;
+  stroke: rgba(42, 212, 255, 0.4);
+  stroke-width: 2;
+}
+.shutter .lens {
+  transition: r 0.25s ease-out;
+}
+.shutter .blade {
+  stroke: rgba(42, 212, 255, 0.35);
+  stroke-width: 1.5;
+}
+.shutter .lens-text {
+  fill: var(--ink);
+  font: 600 13px ui-monospace, Menlo, monospace;
+  letter-spacing: 0.14em;
+}
+.shutter-end {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: rgba(5, 7, 10, 0.8);
+  letter-spacing: 0.28em;
+  font-size: 18px;
+  color: var(--ghost);
+  text-shadow: 0 0 18px rgba(42, 212, 255, 0.55);
+  pointer-events: none;
+}
+.shutter-end.failed {
+  color: var(--hostile);
+  text-shadow: 0 0 18px rgba(255, 59, 48, 0.5);
+}
+.shutter-end small {
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  color: var(--dim);
+  text-shadow: none;
+}
+.shutter-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.shutter .misses {
+  display: flex;
+  gap: 4px;
+}
+.shutter .misses i {
+  width: 10px;
+  height: 10px;
+  border: 1px solid rgba(255, 59, 48, 0.5);
+}
+.shutter .misses i.x {
+  background: var(--hostile);
+}
+.shutter .weave-actions {
+  grid-template-columns: 1fr;
+}

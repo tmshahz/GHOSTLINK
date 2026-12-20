@@ -9,7 +9,7 @@ import { networkInterfaces } from 'node:os';
 import type { Plugin } from 'vite';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { RelayHub } from './relay';
-import { RELAY_INFO_PATH, RELAY_PATH, type RelayInfo } from '../src/shared/relayProtocol';
+import { RELAY_INFO_PATH, RELAY_MAX_MESSAGE_BYTES, RELAY_PATH, type RelayInfo } from '../src/shared/relayProtocol';
 
 function lanAddresses(): string[] {
   const out: string[] = [];
@@ -32,7 +32,7 @@ function score(ip: string): number {
 function attach(httpServer: Server | null | undefined, getPort: () => number | undefined, use: (path: string, fn: (req: IncomingMessage, res: import('node:http').ServerResponse) => void) => void) {
   if (!httpServer) return;
   const hub = new RelayHub();
-  const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: RELAY_MAX_MESSAGE_BYTES * 4 });
 
   wss.on('connection', (ws: WebSocket) => {
     const sock = { send: (t: string) => ws.send(t), close: () => ws.close() };

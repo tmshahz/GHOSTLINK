@@ -26,9 +26,11 @@ Append-only. Add lines with `npm run log -- <agent> <task> "<message>"`. Newest 
 | 2026-12-20 20:19 | claude | 011 | card ready: phone v2 (Claude) |
 | 2026-12-20 20:20 | codex | 007 | started on codex/007-009-estate |
 | 2026-12-20 20:21 | grok | 010 | started on grok/010-models |
+| 2026-12-20 20:21 | claude | 011 | started on claude/011-phone-v2 (worktree ../GhostLink-claude-011) |
 | 2026-12-20 20:30 | codex | 007 | done — training house, v3 relay and feeds, 68 tests, typecheck and build passed |
 | 2026-12-20 20:31 | codex | 008 | started on codex/007-009-estate — design before greybox |
 | 2026-12-20 20:32 | grok | 010 | done on grok/010-models — close-up characters, poses, props, preview page. 65 tests, typecheck green. Report: reports/010-grok-models.md |
 | 2026-12-20 20:37 | codex | 008 | done — Estate default, 18 approaches, nine maps, 76 tests, typecheck and build passed |
 | 2026-12-20 20:37 | codex | 009 | started on codex/007-009-estate — guards, kit, mission |
 | 2026-12-20 20:56 | codex | 009 | done — guards, full kit, escort and extraction, 105 tests, typecheck, map export, build and local companion rehearsal passed |
+| 2026-12-20 21:04 | claude | 011 | done on claude/011-phone-v2: v3 mock estate, map with floors and tap actions, camera feeds with tagging, kit triggers, breach, Shutter quick hack, relay cap 1 MiB. 100 tests, typecheck and build green. Report: reports/011-claude-phone-v2.md |
