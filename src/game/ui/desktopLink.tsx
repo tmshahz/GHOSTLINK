@@ -123,7 +123,9 @@ function Link({ code, onHack }: { code: string; onHack: () => void }) {
                 : send({ type: 'REQUEST_DEVICE_ACTION', requestId: d.id, deviceId: d.id, action: d.actions[0] })
             }
           >
-            {d.name} · {d.actions[0]}
+            {d.name}{' '}
+            {d.type === 'charge' && 'F' + d.floor + ' / ' + Math.floor(d.position.x) + ', ' + Math.floor(d.position.z)} ·{' '}
+            {d.actions[0]}
           </button>
         ))}
     </>

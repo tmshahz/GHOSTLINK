@@ -40,6 +40,10 @@ export class Actor {
       this.animate(kind === 'stairs' ? 'walk' : 'climb', time, 1);
       return;
     }
+    if (p.action) {
+      this.animate(p.action.pose, time, 0, (p.equipped ?? 'none') as HeldItem);
+      return;
+    }
     const pose = p.uplink
       ? 'use-phone'
       : p.stance === 'prone'

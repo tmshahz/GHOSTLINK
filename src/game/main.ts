@@ -19,7 +19,7 @@ bridge.onStatus = (s) => overlay.setStatus(s);
 bridge.renderFeed = () => view.frame();
 document.querySelector('.sub')!.textContent = sim.level.name;
 document.querySelector('.controls')!.textContent =
-  'WASD move · Shift sprint · C crouch · Z prone · F light · E interact · RMB aim · T tag · H hack · Q / wheel / 1–9 kit · click use · P desktop link · Shift P phone · ` debug';
+  'WASD move · Shift sprint · C crouch · Z prone · F light · E interact · RMB aim · T tag · H hack · Q / wheel / 1–9 kit · click use / throw · G place · P desktop link · Shift P phone · ` debug';
 const reticle = document.createElement('div');
 reticle.id = 'reticle';
 document.body.append(reticle);
@@ -61,6 +61,7 @@ function frame(now: number) {
       ...controls,
       ...view.rig.aim(sim),
       use: input.consume('use'),
+      place: input.consume('KeyG'),
       interact: input.consume('KeyE'),
       tag: input.consume('KeyT'),
       hack: input.consume('KeyH'),

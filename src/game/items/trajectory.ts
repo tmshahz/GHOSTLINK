@@ -1,15 +1,19 @@
-import { type Point as Vec2 } from '../level/types';
+import type { Point } from '../level/types';
 import type { World } from '../sim/world';
 
 /** Traverse tile boundaries in ray order, returning a point just before the first obstruction. */
-export function endpoint(world: World, from: Vec2, aim: Vec2, range: number, dart: boolean): Vec2 | null {
-  const dx = aim.x - from.x, dz = aim.z - from.z;
+export function endpoint(world: World, from: Point, aim: Point, range: number, shot: boolean): Point | null {
+  const dx = aim.x - from.x,
+    dz = aim.z - from.z;
   const length = Math.hypot(dx, dz);
   if (!Number.isFinite(length) || length < 0.001) return null;
-  const ux = dx / length, uz = dz / length;
-  let limit = dart ? range : Math.min(length, range);
-  let x = Math.floor(from.x), z = Math.floor(from.z);
-  const sx = Math.sign(dx), sz = Math.sign(dz);
+  const ux = dx / length,
+    uz = dz / length;
+  let limit = shot ? range : Math.min(length, range);
+  let x = Math.floor(from.x),
+    z = Math.floor(from.z);
+  const sx = Math.sign(dx),
+    sz = Math.sign(dz);
   let nextX = ux ? (x + (sx > 0 ? 1 : 0) - from.x) / ux : Infinity;
   let nextZ = uz ? (z + (sz > 0 ? 1 : 0) - from.z) / uz : Infinity;
   while (Math.min(nextX, nextZ) <= limit) {
@@ -23,7 +27,7 @@ export function endpoint(world: World, from: Vec2, aim: Vec2, range: number, dar
       nextZ += Math.abs(1 / uz);
     }
     const tile = world.tile(x, z, from.floor);
-    if (!tile.walkable && !(dart && tile.lowCover)) {
+    if (!tile.walkable && !(shot && (tile.lowCover || tile.char === ' ' || tile.char === 'F'))) {
       limit = Math.max(0, t - 0.01);
       break;
     }

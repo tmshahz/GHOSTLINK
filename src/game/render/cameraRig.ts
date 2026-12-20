@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { floorOf } from '../level/types';
+import { elevation, floorOf } from '../level/types';
 import type { Simulation } from '../sim/simulation';
 
 export class CameraRig {
@@ -56,7 +56,7 @@ export class CameraRig {
   aim(sim: Simulation) {
     const p = sim.player.position,
       cam = this.camera.position;
-    let range = 16;
+    let range = sim.player.equipped === 'binoculars' ? 66 : 40;
     for (const g of sim.guards.guards) {
       if (g.mood === 'down') continue;
       const dx = g.position.x - cam.x,
@@ -65,6 +65,7 @@ export class CameraRig {
       if (
         along > 0 &&
         along < range &&
+        Math.abs(cam.y + along * Math.tan(this.pitch) - elevation(g.position) - 1) < 1 &&
         Math.abs(dx * Math.sin(this.yaw) - dz * Math.cos(this.yaw)) < 0.45 &&
         sim.world.hasLineOfSight(p, g.position)
       )
@@ -74,6 +75,8 @@ export class CameraRig {
       z = cam.z + range * Math.sin(this.yaw);
     const yaw = Math.atan2(z - p.z, x - p.x);
     const length = Math.max(1, Math.min(9, 1.5 / Math.tan(Math.max(0.01, -this.pitch))));
-    return { yaw, pitch: this.pitch, aim: { x: p.x + length * Math.cos(yaw), z: p.z + length * Math.sin(yaw) } };
+    const eye = sim.player.stance === 'prone' ? 0.44 : sim.player.stance === 'crouch' ? 1.08 : 1.58;
+    const pitch = Math.atan2(cam.y + range * Math.tan(this.pitch) - elevation(p) - eye, Math.hypot(x - p.x, z - p.z));
+    return { yaw, pitch, aim: { x: p.x + length * Math.cos(yaw), z: p.z + length * Math.sin(yaw) } };
   }
 }

@@ -10,6 +10,7 @@ export type GuardMood = 'patrol' | 'suspicious' | 'investigate' | 'search' | 'al
 
 export interface PlayerState {
   aiming: boolean;
+  action?: { pose: 'takedown' | 'place' | 'throw'; until: number };
   travel?: { link: Link; start: number; duration: number };
   position: Point;
   /** Current velocity (m/s). */

@@ -17,7 +17,7 @@ import type {
   Vec2,
 } from '../../shared/events';
 import { createGuardSystem } from '../ai';
-import { createItemSystem, type ItemSystem } from '../items';
+import { actions, createItemSystem, type ItemSystem } from '../items';
 import { floorOf, sameFloor, elevation, type Point, type ItemPickup, type LevelDefinition } from '../level/types';
 import { createStealthSystem } from '../stealth';
 import type {
@@ -53,6 +53,7 @@ export interface SimInput {
   aim?: Vec2 | null;
   /** Use the equipped item this step (set for one step per click). */
   use?: boolean;
+  place?: boolean;
 }
 
 export const ITEM_NAMES: Record<ItemKind, string> = {
@@ -109,6 +110,7 @@ export class Simulation {
   readonly pickups: PickupRuntime[];
   /** Darts picked up before the pistol. */
   private spareDarts = 0;
+  private spareRounds = 0;
   readonly zones = new Set<NetworkZoneId>();
   readonly comms: CommsMessage[] = [];
   time = 0;
@@ -179,11 +181,20 @@ export class Simulation {
     this.updateDevices(dt);
 
     const ctx = this.context();
-    if (input.use && !this.player.travel && this.player.equipped && !this.player.uplink) {
+    if (
+      (input.use || (input.place && ['c4', 'emp', 'noise-maker'].includes(this.player.equipped ?? ''))) &&
+      !this.player.travel &&
+      this.player.equipped &&
+      !this.player.uplink
+    ) {
       const item = this.player.inventory.find((i) => i.kind === this.player.equipped);
-      if (item && item.count > 0 && this.items.use({ kind: item.kind, aim: input.aim ?? null }, ctx)) {
-        item.count--;
-        if (item.count <= 0 && item.kind !== 'tranq-pistol') {
+      if (
+        item &&
+        item.count > 0 &&
+        this.items.use({ kind: item.kind, aim: input.aim ?? null, pitch: input.pitch, place: input.place }, ctx)
+      ) {
+        if (item.kind !== 'knife' && item.kind !== 'knuckles') item.count--;
+        if (item.count <= 0 && item.kind !== 'tranq-pistol' && item.kind !== 'pistol') {
           this.player.inventory = this.player.inventory.filter((i) => i !== item);
           this.player.equipped = null;
         }
@@ -219,6 +230,8 @@ export class Simulation {
   }
 
   deviceActions(id: string): string[] {
+    const charge = this.items.charges.find((c) => c.id === id);
+    if (charge) return [actions[charge.kind]];
     const def = this.devices.byId.get(id)?.def;
     if (!def || !this.zones.has(def.networkZone)) return [];
     const rt = this.devices.byId.get(id);
@@ -248,6 +261,7 @@ export class Simulation {
 
   requestDeviceAction(deviceId: string, action: string): ActionResult {
     if (this.mission.status !== 'active') return { accepted: false, reason: 'mission-not-active' };
+    if (this.items.charges.some((c) => c.id === deviceId)) return { accepted: this.items.trigger(deviceId, action) };
     const rt = this.devices.byId.get(deviceId);
     if (!rt) return { accepted: false, reason: 'unknown-device' };
     if (!this.deviceActions(deviceId).includes(action)) return { accepted: false, reason: 'no-access' };
@@ -404,6 +418,16 @@ export class Simulation {
   }
 
   private addItem(kind: ItemKind, amount: number) {
+    if (kind === 'pistol-ammo') {
+      const gun = this.player.inventory.find((i) => i.kind === 'pistol');
+      if (gun) gun.count += amount;
+      else this.spareRounds += amount;
+      return;
+    }
+    if (kind === 'pistol') {
+      amount += this.spareRounds;
+      this.spareRounds = 0;
+    }
     if (kind === 'tranq-darts') {
       const pistol = this.player.inventory.find((i) => i.kind === 'tranq-pistol');
       if (pistol) pistol.count += amount;
@@ -439,7 +463,8 @@ export class Simulation {
     const amount = pk.def.amount ?? 1;
     this.addItem(pk.def.kind, amount);
     this.lastPickup = { text: `${ITEM_NAMES[pk.def.kind]}${amount > 1 ? ` ×${amount}` : ''}`, time: this.time };
-    if (!this.player.equipped && pk.def.kind !== 'tranq-darts') this.player.equipped = pk.def.kind;
+    if (!this.player.equipped && pk.def.kind !== 'tranq-darts' && pk.def.kind !== 'pistol-ammo')
+      this.player.equipped = pk.def.kind;
   }
 
   /** Last thing picked up (the desktop shows a brief indicator). */
@@ -522,6 +547,19 @@ export class Simulation {
         actions: this.deviceActions(def.id),
       };
     });
+    for (const charge of this.items.charges) {
+      devices.push({
+        id: charge.id,
+        name: ITEM_NAMES[charge.kind],
+        type: 'charge',
+        zone: 'exterior',
+        building: this.world.interiorAt(charge.position)?.id ?? null,
+        floor: floorOf(charge.position),
+        position: { ...charge.position },
+        state: { kind: charge.kind, armed: true },
+        actions: [actions[charge.kind]],
+      });
+    }
     return {
       time: round(this.time, 1),
       mission: {
@@ -674,6 +712,11 @@ export class Simulation {
 
   private updatePlayer(dt: number, input: SimInput) {
     const p = this.player;
+    if (p.action && this.time >= p.action.until) p.action = undefined;
+    if (p.action && p.action.pose !== 'throw') {
+      p.velocity = { x: 0, z: 0 };
+      return;
+    }
     if (p.travel) {
       const { start, duration, link } = p.travel;
       if (this.time >= start + duration) {
