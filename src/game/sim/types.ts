@@ -60,6 +60,8 @@ export interface SoundEvent {
 export interface LightRuntime {
   def: LightDevice;
   on: boolean;
+  /** An EMP temporarily prevents remote toggles. */
+  empUntil?: number;
   /** Seconds since last toggle (for flicker). */
   sinceToggle: number;
 }
@@ -98,8 +100,15 @@ export interface MissionState {
   reason?: string;
 }
 
+export type GuardStimulus =
+  | { kind: 'camera'; position: Vec2 }
+  | { kind: 'dart'; guardId: string }
+  | { kind: 'emp'; position: Vec2; radius: number };
+
 /** Read/write view of the world passed to AI and stealth systems every tick. */
 export interface SimContext {
+  /** Consumed at the next guard update, including sightings from the previous tick. */
+  stimuli: GuardStimulus[];
   world: World;
   /** Mission time (scaled seconds). */
   time: number;
