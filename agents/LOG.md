@@ -18,3 +18,4 @@ Append-only. Add lines with `npm run log -- <agent> <task> "<message>"`. Newest 
 | 2026-12-20 04:52 | grok | 004 | done: phone companion UI on grok/004-phone-ui. Report: reports/004-grok-phone-ui.md |
 | 2026-12-20 05:06 | grok | 005 | done on grok/005-signal-weave — Signal Weave minigame, 25 tests, typecheck green, clean office breach disabled stairwell camera |
 | 2026-12-20 05:10 | claude | 006 | review done: 003, 004, 005 merged together on review/merge-003-004-005, 59 tests green, awaiting owner OK to merge to main |
+| 2026-12-20 05:11 | claude | 006 | merged 003, 004, 005 and the review into main |
