@@ -228,6 +228,7 @@ class Guard {
     if (escaped && !this.seesPrisoner) {
       ctx.raiseAlert(2, 'prisoner');
       this.investigate(ctx, q.position, true, 'The prisoner is out!');
+      ctx.say('intercept', 'The prisoner is out. Seal the exits.');
       this.radio(ctx, team, q.position);
     }
     this.seesPrisoner = !!escaped;
@@ -256,7 +257,10 @@ class Guard {
       ) {
         this.bodies.add(other.id);
         ctx.raiseAlert(other.dead ? 2 : 1, other.dead ? 'fatality' : 'body');
-        if (other.dead) this.radio(ctx, team, other.position);
+        if (other.dead) {
+          ctx.say('intercept', 'Man down. Seal the exits.');
+          this.radio(ctx, team, other.position);
+        }
         this.investigate(ctx, other.position, true, other.dead ? 'He’s dead. Seal the exits!' : 'Man down!');
         return;
       }

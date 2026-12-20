@@ -14,6 +14,7 @@ import { MapScreen, type MapFocus } from './map/MapScreen';
 import { buildingById, reasonText } from './model';
 import { CommsPanel, IntelPanel, MissionEnd } from './panels';
 import { Toasts, useToasts } from './ui';
+import { useCompanionAudio } from './useCompanionAudio';
 import { useGhostlink, type GhostlinkState } from './useGhostlink';
 
 type Tab = 'map' | 'cams' | 'kit' | 'comms' | 'intel';
@@ -117,6 +118,15 @@ export function Companion({ g, code, onReset, onRetry }: { g: GhostlinkState; co
   const [seenComms, setSeenComms] = useState(0);
   const [menu, setMenu] = useState(false);
   const { toasts, push, dismiss } = useToasts();
+  const audio = useCompanionAudio(g.comms, s?.time);
+  const lastHackRequest = useRef<string | null>(null);
+  const hackFeedback = lastHackRequest.current ? g.results[lastHackRequest.current] : undefined;
+  const playHackResult = audio.hackResult;
+  useEffect(() => {
+    if (!hackFeedback || hackFeedback.requestId !== lastHackRequest.current) return;
+    lastHackRequest.current = null;
+    playHackResult(hackFeedback.accepted);
+  }, [hackFeedback, playHackResult]);
 
   // Toasts: rejected requests, alert changes, network gained, comms while elsewhere.
   const lastResultId = useRef<string | null>(null);
@@ -207,7 +217,9 @@ export function Companion({ g, code, onReset, onRetry }: { g: GhostlinkState; co
   const breachB = buildingById(map, breachable);
 
   const finishHack = (kind: 'breach' | 'camera', targetId: string, result: HackResult, hackId?: string) => {
-    g.send({ type: 'HACK_FINISHED', requestId: g.newRequestId(), kind, targetId, hackId, result });
+    const requestId = g.newRequestId();
+    if (result.outcome !== 'aborted') lastHackRequest.current = requestId;
+    g.send({ type: 'HACK_FINISHED', requestId, kind, targetId, hackId, result });
     if (result.outcome === 'aborted') g.send({ type: 'PHONE_RELEASED' });
   };
 
@@ -281,6 +293,9 @@ export function Companion({ g, code, onReset, onRetry }: { g: GhostlinkState; co
             {trace}
           </div>
           {s?.player.uplink && <div className="pill uplink">UPLINK</div>}
+          <button className="pill sound-control" type="button" aria-pressed={audio.audible} disabled={audio.loading} onClick={() => void audio.toggle()}>
+            {audio.loading ? 'Loading audio…' : audio.audible ? 'Sound on' : 'Sound off'}
+          </button>
         </div>
       </header>
 

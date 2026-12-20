@@ -165,6 +165,17 @@ a {
 .pill.trace {
   flex: 1;
 }
+.pill.sound-control {
+  color: var(--dim);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.pill.sound-control[aria-pressed='true'] {
+  color: var(--ghost);
+}
+.pill.sound-control:focus-visible {
+  outline: 1px solid var(--ghost);
+}
 .trace-mini {
   flex: 1;
   height: 5px;

@@ -32,8 +32,8 @@ export interface ItemSystem {
 export interface ItemEffect {
   id: number;
   kind: 'dart' | 'throw' | 'emp' | 'shot' | 'blast' | 'sound' | 'strike' | 'place';
-  from: Vec2;
-  to: Vec2;
+  from: Point;
+  to: Point;
   /** Mission time the effect started / ends. */
   start: number;
   end: number;
@@ -96,13 +96,13 @@ export function createItemSystem(level: LevelDefinition): ItemSystem {
   const flights: { effect: ItemEffect; emp: boolean }[] = [];
   const previous = new Map<LightRuntime, boolean>();
 
-  function effect(kind: ItemEffect['kind'], from: Vec2, to: Vec2, start: number, duration: number) {
+  function effect(kind: ItemEffect['kind'], from: Point, to: Point, start: number, duration: number) {
     const fx = { id: ++id, kind, from, to, start, end: start + duration };
     effects.push(fx);
     return fx;
   }
 
-  function pulse(ctx: SimContext, position: Vec2) {
+  function pulse(ctx: SimContext, position: Point) {
     const until = ctx.time + EMP_SECONDS;
     for (const camera of ctx.devices.cameras) {
       if (!sameFloor(position, camera.def.position) || distance(position, camera.def.position) > EMP_RADIUS) continue;
