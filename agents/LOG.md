@@ -34,3 +34,4 @@ Append-only. Add lines with `npm run log -- <agent> <task> "<message>"`. Newest 
 | 2026-12-20 20:37 | codex | 009 | started on codex/007-009-estate — guards, kit, mission |
 | 2026-12-20 20:56 | codex | 009 | done — guards, full kit, escort and extraction, 105 tests, typecheck, map export, build and local companion rehearsal passed |
 | 2026-12-20 21:04 | claude | 011 | done on claude/011-phone-v2: v3 mock estate, map with floors and tap actions, camera feeds with tagging, kit triggers, breach, Shutter quick hack, relay cap 1 MiB. 100 tests, typecheck and build green. Report: reports/011-claude-phone-v2.md |
+| 2026-12-20 21:19 | claude | 012 | review of 007-011 on review/merge-007-011: phone synced to the game legend, v2 leftovers dropped, feed-after-retry fixed; real game + phone playtest (map, feeds, tag, breach, Shutter, C4); 156 tests, typecheck and build passed; waiting for owner OK to merge |
