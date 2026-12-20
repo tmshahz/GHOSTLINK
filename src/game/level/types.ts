@@ -74,6 +74,8 @@ export interface LightDevice extends DeviceBase {
   fixture: 'fluorescent' | 'pole' | 'flood' | 'desk' | 'beacon';
   on: boolean;
   castShadow?: boolean;
+  /** Toggle this entire floor circuit. */
+  fuse?: boolean;
 }
 
 export interface CameraDevice extends DeviceBase {
@@ -137,6 +139,7 @@ export interface LevelDefinition {
   buildings?: BuildingSnapshot[];
   links?: Link[];
   extraction?: Point;
+  targets?: { data: Point; prisoner: Point; dungeon: Point };
   /** Legacy Annex rectangles and ground labels. */
   interiors: InteriorDefinition[];
   /** Rooms inside buildings (floor rectangles, walls excluded). */

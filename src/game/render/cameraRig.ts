@@ -3,7 +3,7 @@ import { floorOf } from '../level/types';
 import type { Simulation } from '../sim/simulation';
 
 export class CameraRig {
-  readonly camera = new THREE.PerspectiveCamera(62, 1, 0.045, 130);
+  readonly camera = new THREE.PerspectiveCamera(62, 1, 0.045, 220);
   yaw = -Math.PI / 2;
   pitch = -0.13;
   private boom = 1;

@@ -9,6 +9,7 @@
  *   '='  open-air terrace
  *   '^'  stairwell / ladder landing
  *   'W'  vaultable window (link required)
+ *   g garden, h hedge, p path, b boardwalk, ~ water, J jetty post, G cage
  *   'P'  player spawn (outdoor ground)
  *   'X'  exit door (walkable trigger, completes the milestone)
  *   '#'  wall            - blocks movement and sight
@@ -37,7 +38,14 @@ export interface TileInfo {
   height: number;
 }
 
-const T = (char: string, walkable: boolean, blocksSight: boolean, lowCover: boolean, surface: Surface, height: number): TileInfo => ({
+const T = (
+  char: string,
+  walkable: boolean,
+  blocksSight: boolean,
+  lowCover: boolean,
+  surface: Surface,
+  height: number,
+): TileInfo => ({
   char,
   walkable,
   blocksSight,
@@ -54,7 +62,14 @@ export const LEGEND: Record<string, TileInfo> = {
   v: T('v', true, false, false, 'metal', 0),
   '=': T('=', true, false, false, 'concrete', 0),
   '^': T('^', true, false, false, 'metal', 0),
-  W: T('W', false, false, true, 'none', .82),
+  W: T('W', false, false, true, 'none', 0.82),
+  g: T('g', true, false, false, 'asphalt', 0),
+  h: T('h', false, false, true, 'none', 1.1),
+  p: T('p', true, false, false, 'concrete', 0),
+  b: T('b', true, false, false, 'metal', 0),
+  '~': T('~', false, false, false, 'none', 0),
+  J: T('J', false, false, true, 'none', 0.9),
+  G: T('G', false, false, false, 'none', 2.55),
   P: T('P', true, false, false, 'asphalt', 0),
   X: T('X', true, false, false, 'metal', 0),
   '#': T('#', false, true, false, 'none', 3.2),

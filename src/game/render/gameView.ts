@@ -34,7 +34,7 @@ export class GameView {
     this.buffer.width = 320;
     this.buffer.height = 180;
     this.scene.background = new THREE.Color(0x152235);
-    this.scene.fog = new THREE.FogExp2(0x152235, 0.016);
+    this.scene.fog = new THREE.FogExp2(0x152235, 0.009);
     const moon = new THREE.DirectionalLight(0xaacaee, 1.25);
     moon.position.set(-12, 23, 9);
     this.scene.add(new THREE.HemisphereLight(0xb6d2f5, 0x525868, 1.12), moon);

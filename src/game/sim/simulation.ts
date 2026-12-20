@@ -256,6 +256,13 @@ export class Simulation {
       const l = rt as LightRuntime;
       l.on = !l.on;
       l.sinceToggle = 0;
+      if (l.def.fuse)
+        for (const peer of this.devices.lights) {
+          if (peer.def.networkZone === l.def.networkZone && sameFloor(peer.def.position, l.def.position) && !peer.empUntil) {
+            peer.on = l.on;
+            peer.sinceToggle = 0;
+          }
+        }
       this.addTrace(LIGHT_TOGGLE_TRACE);
       return { accepted: true };
     }

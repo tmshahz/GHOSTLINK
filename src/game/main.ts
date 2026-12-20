@@ -1,3 +1,4 @@
+import { estate } from './level/estate';
 import { testMap } from './level/testMap';
 import { Simulation } from './sim/simulation';
 import { GameView } from './render/gameView';
@@ -8,7 +9,7 @@ import { distance } from './stealth/perception';
 import './style.css';
 
 const FIXED = 1 / 60;
-const sim = new Simulation(testMap);
+const sim = new Simulation(new URLSearchParams(location.search).get('level') === 'test' ? testMap : estate);
 const view = new GameView(sim, document.getElementById('app')!);
 const input = new Input(view.renderer.domElement, view.rig);
 const overlay = new Overlay();
