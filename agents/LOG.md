@@ -11,3 +11,5 @@ Append-only. Add lines with `npm run log -- <agent> <task> "<message>"`. Newest 
 | 2026-12-20 04:30 | claude | 004 | card ready for Grok (phone UI) |
 | 2026-12-20 04:30 | claude | 005 | card ready for Grok (Signal Weave) |
 | 2026-12-20 04:33 | claude | 002 | done: bigger annex, room cutaway, darker lighting, flashlight, doors, kit, agent workspace |
+| 2026-12-20 04:41 | grok | 005 | started on grok/005-signal-weave |
+| 2026-12-20 05:06 | grok | 005 | done on grok/005-signal-weave — Signal Weave minigame, 25 tests, typecheck green, clean office breach disabled stairwell camera |

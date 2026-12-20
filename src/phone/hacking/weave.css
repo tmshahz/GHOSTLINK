@@ -1,0 +1,180 @@
+.weave {
+  --ghost: #2ad4ff;
+  --hostile: #ff3b30;
+  --amber: #ffa53a;
+  --safe: #37d67a;
+  --ink: #d3dde6;
+  --dim: #6d7a86;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.weave-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.weave-kicker {
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  color: var(--dim);
+}
+.weave-target {
+  color: var(--ghost);
+  font-size: 13px;
+  letter-spacing: 0.04em;
+}
+.weave-meters {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  align-items: center;
+}
+.weave-trace {
+  height: 10px;
+  background: #071018;
+  border: 1px solid rgba(42, 212, 255, 0.2);
+  position: relative;
+  overflow: hidden;
+}
+.weave-trace > span {
+  display: block;
+  height: 100%;
+  background: repeating-linear-gradient(
+    -45deg,
+    #2ad4ff,
+    #2ad4ff 4px,
+    #1aa3c7 4px,
+    #1aa3c7 8px
+  );
+}
+.weave-trace.hot > span {
+  background: repeating-linear-gradient(
+    -45deg,
+    #ffa53a,
+    #ffa53a 4px,
+    #c97818 4px,
+    #c97818 8px
+  );
+}
+.weave-trace.crit > span {
+  background: repeating-linear-gradient(
+    -45deg,
+    #ff3b30,
+    #ff3b30 4px,
+    #a31d18 4px,
+    #a31d18 8px
+  );
+}
+.weave-clock {
+  font-size: 12px;
+  color: var(--ink);
+  min-width: 44px;
+  text-align: right;
+}
+.weave-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 351 / 360;
+  background:
+    linear-gradient(rgba(42, 212, 255, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(42, 212, 255, 0.04) 1px, transparent 1px),
+    #05080c;
+  background-size: 18px 18px, 18px 18px, auto;
+  border: 1px solid rgba(42, 212, 255, 0.22);
+  overflow: hidden;
+}
+.weave-stage svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+.weave-hint {
+  font-size: 11px;
+  color: var(--dim);
+  min-height: 16px;
+}
+.weave-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.weave-actions button {
+  font: inherit;
+  min-height: 44px;
+  font-size: 13px;
+  letter-spacing: 0.12em;
+  color: var(--ink);
+  background: #101b23;
+  border: 1px solid rgba(42, 212, 255, 0.16);
+  padding: 10px 12px;
+}
+.weave-actions button.force {
+  color: var(--amber);
+  border-color: rgba(255, 165, 58, 0.55);
+}
+.weave-actions button.abort {
+  color: var(--hostile);
+  border-color: rgba(255, 59, 48, 0.45);
+}
+.weave-actions button:active {
+  background: #17303d;
+}
+.weave-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  min-height: 28px;
+  padding: 4px 8px;
+  border: 1px solid rgba(255, 165, 58, 0.6);
+  color: var(--amber);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+}
+.weave-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  font-size: 10px;
+  color: var(--dim);
+  letter-spacing: 0.08em;
+}
+.weave-legend b {
+  font-weight: 500;
+  color: var(--ink);
+}
+.weave-end {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: rgba(5, 7, 10, 0.82);
+  letter-spacing: 0.28em;
+  font-size: 18px;
+  pointer-events: none;
+}
+.weave-end.clean,
+.weave-end.noisy,
+.weave-end.partial {
+  color: var(--ghost);
+  text-shadow: 0 0 18px rgba(42, 212, 255, 0.55);
+}
+.weave-end.failed {
+  color: var(--hostile);
+  text-shadow: 0 0 18px rgba(255, 59, 48, 0.5);
+}
+.weave-end small {
+  letter-spacing: 0.16em;
+  font-size: 11px;
+  color: var(--dim);
+}
