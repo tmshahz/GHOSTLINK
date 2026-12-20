@@ -1,3 +1,4 @@
+import {elevation} from '../level/types';
 /**
  * Item pickups lying in the level: small low-poly objects on a faint cyan ring,
  * bobbing so they read in the dark. Hidden once picked up.
@@ -65,7 +66,7 @@ export class ItemsView {
     });
     sim.pickups.forEach((p, index) => {
       const holder = new THREE.Group();
-      holder.position.set(p.def.position.x, 0, p.def.position.z);
+      holder.position.set(p.def.position.x, elevation(p.def.position), p.def.position.z);
       const ring = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9), ringMat);
       ring.rotation.x = -Math.PI / 2;
       ring.position.y = 0.02;

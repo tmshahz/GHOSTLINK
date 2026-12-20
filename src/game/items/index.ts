@@ -1,5 +1,5 @@
 import type { ItemKind, Vec2 } from '../../shared/events';
-import type { LevelDefinition } from '../level/types';
+import { sameFloor, type LevelDefinition } from '../level/types';
 import type { GuardState, LightRuntime, SimContext } from '../sim/types';
 import { distance } from '../stealth/perception';
 import { endpoint } from './trajectory';
@@ -41,7 +41,7 @@ function fire(ctx: SimContext, from: Vec2, to: Vec2) {
   let hit: GuardState | undefined;
   let nearest = length;
   for (const g of ctx.guards) {
-    if (g.mood === 'down') continue;
+    if (!sameFloor(from,g.position) || g.mood === 'down') continue;
     const dx = g.position.x - from.x, dz = g.position.z - from.z;
     const along = dx * ux + dz * uz;
     if (along < 0 || along > nearest || Math.abs(dx * uz - dz * ux) > HIT_RADIUS) continue;
@@ -53,7 +53,7 @@ function fire(ctx: SimContext, from: Vec2, to: Vec2) {
   if (hit) {
     ctx.stimuli.push({ kind: 'dart', guardId: hit.id });
     ctx.say('system', 'Dart hit. Sedative taking effect.');
-    return { x: from.x + ux * nearest, z: from.z + uz * nearest };
+    return { ...from, x: from.x + ux * nearest, z: from.z + uz * nearest };
   }
   ctx.emitSound({ category: 'impact', position: to, radius: 3, intensity: 0.55, source: 'player' });
   ctx.say('system', 'Dart missed.');
@@ -75,12 +75,12 @@ export function createItemSystem(_level: LevelDefinition): ItemSystem {
   function pulse(ctx: SimContext, position: Vec2) {
     const until = ctx.time + EMP_SECONDS;
     for (const camera of ctx.devices.cameras) {
-      if (distance(position, camera.def.position) > EMP_RADIUS) continue;
+      if (!sameFloor(position, camera.def.position) || distance(position, camera.def.position) > EMP_RADIUS) continue;
       camera.mode = 'disabled';
       camera.modeUntil = Math.max(until, camera.modeUntil);
     }
     for (const light of ctx.devices.lights) {
-      if (distance(position, light.def.position) > EMP_RADIUS) continue;
+      if (!sameFloor(position, light.def.position) || distance(position, light.def.position) > EMP_RADIUS) continue;
       if (!previous.has(light)) previous.set(light, light.on);
       light.empUntil = until;
       light.on = false;
@@ -94,7 +94,7 @@ export function createItemSystem(_level: LevelDefinition): ItemSystem {
   return {
     effects,
     use({ kind, aim }, ctx) {
-      if (!aim || kind === 'tranq-darts') return false;
+      if (!aim || !['tranq-pistol','emp','noise-maker'].includes(kind)) return false;
       const from = { ...ctx.player.position };
       const dart = kind === 'tranq-pistol';
       const to = endpoint(ctx.world, from, aim, dart ? DART_RANGE : THROW_RANGE, dart);

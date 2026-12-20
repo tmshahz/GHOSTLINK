@@ -8,13 +8,17 @@ import type {
   CompanionSnapshot,
   DeviceSnapshot,
   HackResult,
+  HackKind,
+  GameToCompanionEvent,
+  TrackedEnemy,
+  MapSnapshot,
   ItemKind,
   NetworkZoneId,
   Vec2,
 } from '../../shared/events';
 import { createGuardSystem } from '../ai';
 import { createItemSystem, type ItemSystem } from '../items';
-import type { ItemPickup, LevelDefinition } from '../level/types';
+import { floorOf, sameFloor, elevation, type Point, type ItemPickup, type LevelDefinition } from '../level/types';
 import { createStealthSystem } from '../stealth';
 import type {
   CameraRuntime,
@@ -30,6 +34,8 @@ import type {
   StealthSystem,
   TerminalRuntime,
 } from './types';
+import { distance, bearing } from '../stealth/perception';
+import { onFeed } from '../stealth/cameras';
 import { World } from './world';
 
 export interface SimInput {
@@ -37,7 +43,13 @@ export interface SimInput {
   move: Vec2;
   sprint: boolean;
   crouch: boolean;
-  /** World point under the mouse (ground plane), or null. */
+  prone?: boolean;
+  interact?: boolean;
+  aiming?: boolean;
+  tag?: boolean;
+  hack?: boolean;
+  yaw?: number;
+  pitch?: number;
   aim?: Vec2 | null;
   /** Use the equipped item this step (set for one step per click). */
   use?: boolean;
@@ -47,7 +59,7 @@ export const ITEM_NAMES: Record<ItemKind, string> = {
   'tranq-pistol': 'Tranquilizer pistol',
   'tranq-darts': 'Tranq darts',
   'noise-maker': 'Noise-maker',
-  'emp': 'EMP charge',
+  emp: 'EMP charge',
   pistol: 'Pistol',
   'pistol-ammo': 'Pistol rounds',
   knife: 'Knife',
@@ -55,9 +67,18 @@ export const ITEM_NAMES: Record<ItemKind, string> = {
   binoculars: 'Binoculars',
   c4: 'C4 charge',
 };
-/** Order items appear in the kit (keys 1-3). */
-export const ITEM_ORDER: ItemKind[] = ['tranq-pistol', 'noise-maker', 'emp'];
-const PICKUP_RADIUS = 0.8;
+/** Order items appear in the kit (keys 1-9). */
+export const ITEM_ORDER: ItemKind[] = [
+  'tranq-pistol',
+  'binoculars',
+  'pistol',
+  'knife',
+  'knuckles',
+  'noise-maker',
+  'emp',
+  'c4',
+];
+const PICKUP_RADIUS = 1.3;
 
 export interface PickupRuntime {
   def: ItemPickup;
@@ -69,8 +90,7 @@ export const PLAYER_SPEED = { walk: 2.8, crouch: 1.4, sprint: 5.0 };
 export const UPLINK_TIME_SCALE = 0.25;
 
 const HACK_DISABLE_SECONDS: Record<string, number> = { clean: 25, noisy: 15, partial: 8 };
-const DEVICE_DISABLE_SECONDS = 15;
-const DEVICE_DISABLE_TRACE = 15;
+
 const LIGHT_TOGGLE_TRACE = 2;
 const TRACE_DECAY_PER_SECOND = 0.4;
 
@@ -98,6 +118,10 @@ export class Simulation {
   /** Sounds emitted during the last step (the renderer/audio can read these). */
   lastSounds: SoundEvent[] = [];
 
+  private watchId: string | null = null;
+  private challenge?: { id: string; target: string; expires: number };
+  private sequence = 0;
+  onPrompt?: (event: Extract<GameToCompanionEvent, { type: 'HACK_PROMPT' }>) => void;
   onAlertChanged?: (level: AlertLevel, reason: string) => void;
 
   private stride = 0;
@@ -108,6 +132,7 @@ export class Simulation {
     this.world = new World(level);
     const spawn = this.world.findChar('P')[0] ?? { x: 1.5, z: 1.5 };
     this.player = {
+      aiming: false,
       position: { ...spawn },
       velocity: { x: 0, z: 0 },
       facing: -Math.PI / 2,
@@ -125,11 +150,12 @@ export class Simulation {
     for (const d of this.devices.doors) if (!d.def.isExit) this.world.setDoorLocked(d.def.position, d.locked);
     level.startingZones.forEach((z) => this.zones.add(z));
     for (const l of level.startingLoadout) this.addItem(l.kind, l.amount);
+    this.equip('tranq-pistol');
     this.pickups = level.items.map((def) => ({ def, taken: false }));
     this.guards = createGuardSystem(level);
     this.stealth = createStealthSystem(level);
     this.items = createItemSystem(level);
-    this.say('handler', 'Utilities net is ours: yard and bay lights answer to you. The exit camera is on the security net. Find a terminal.');
+    this.say('handler', 'Exterior feeds are live. Get indoors to breach each building.');
   }
 
   /** Real-time multiplier the main loop should apply. */
@@ -153,7 +179,7 @@ export class Simulation {
     this.updateDevices(dt);
 
     const ctx = this.context();
-    if (input.use && this.player.equipped && !this.player.uplink) {
+    if (input.use && !this.player.travel && this.player.equipped && !this.player.uplink) {
       const item = this.player.inventory.find((i) => i.kind === this.player.equipped);
       if (item && item.count > 0 && this.items.use({ kind: item.kind, aim: input.aim ?? null }, ctx)) {
         item.count--;
@@ -178,11 +204,11 @@ export class Simulation {
   // -------------------------------------------------------------------------
 
   /** Gameplay light level 0..1 at a ground point. Authored zones, not rendered pixels. */
-  lightAt(p: Vec2): number {
+  lightAt(p: Point): number {
     const indoor = this.world.isIndoor(p);
     let level = indoor ? this.level.ambient.indoor : this.level.ambient.outdoor;
     for (const l of this.devices.lights) {
-      if (!l.on) continue;
+      if (!l.on || !sameFloor(p, l.def.position)) continue;
       const d = Math.hypot(p.x - l.def.position.x, p.z - l.def.position.z);
       if (d >= l.def.radius) continue;
       if (!this.world.hasLineOfSight(l.def.position, p)) continue;
@@ -193,7 +219,7 @@ export class Simulation {
   }
 
   deviceActions(id: string): string[] {
-    const def = this.devices.defs.find((d) => d.id === id);
+    const def = this.devices.byId.get(id)?.def;
     if (!def || !this.zones.has(def.networkZone)) return [];
     const rt = this.devices.byId.get(id);
     switch (def.type) {
@@ -201,7 +227,7 @@ export class Simulation {
         if ((rt as LightRuntime).empUntil !== undefined) return [];
         return ['toggle'];
       case 'camera':
-        return (rt as CameraRuntime).mode === 'online' ? ['disable'] : [];
+        return (rt as CameraRuntime).mode === 'online' ? ['watch'] : [];
       case 'door':
         if (def.isExit) return [];
         return (rt as DoorRuntime).locked ? ['unlock'] : ['lock'];
@@ -217,6 +243,7 @@ export class Simulation {
   setUplink(on: boolean): void {
     if (this.mission.status !== 'active') return;
     this.player.uplink = on;
+    if (!on) this.challenge = undefined;
   }
 
   requestDeviceAction(deviceId: string, action: string): ActionResult {
@@ -242,40 +269,108 @@ export class Simulation {
       this.addTrace(LIGHT_TOGGLE_TRACE);
       return { accepted: true };
     }
-    if (rt.def.type === 'camera' && action === 'disable') {
-      const c = rt as CameraRuntime;
-      c.mode = 'disabled';
-      c.modeUntil = this.time + DEVICE_DISABLE_SECONDS;
-      this.addTrace(DEVICE_DISABLE_TRACE);
-      return { accepted: true };
-    }
+    if (action === 'watch') return { accepted: this.watchCamera(deviceId) };
     return { accepted: false, reason: 'unsupported' };
   }
 
-  completeHack(accessPointId: string, targetDeviceId: string, result: HackResult): ActionResult {
-    if (this.mission.status !== 'active') return { accepted: false, reason: 'mission-not-active' };
-    if (this.player.accessPoint !== accessPointId) return { accepted: false, reason: 'out-of-range' };
-    const terminal = this.devices.byId.get(accessPointId) as TerminalRuntime | undefined;
-    const target = this.devices.defs.find((d) => d.id === targetDeviceId);
-    if (!terminal || terminal.def.type !== 'terminal' || !target) return { accepted: false, reason: 'unknown-device' };
-    if (target.networkZone !== terminal.def.grantsZone) return { accepted: false, reason: 'wrong-network' };
+  get breachable() {
+    const pos = this.player.position;
+    const id = this.world.interiorAt(pos)?.id;
+    return this.mission.status === 'active' && !this.player.travel && id && this.world.isIndoor(pos) && !this.zones.has(id)
+      ? id
+      : null;
+  }
 
-    const traceAdded = Math.max(0, Math.min(100, result.traceAdded || 0));
+  get watched() {
+    const c = this.devices.cameras.find((c) => c.def.id === this.watchId);
+    return c && this.deviceActions(c.def.id).includes('watch') ? c : null;
+  }
+
+  watchCamera(id: string | null) {
+    if (id !== null && !this.deviceActions(id).includes('watch')) return false;
+    this.watchId = id;
+    return true;
+  }
+
+  disconnect() {
+    this.setUplink(false);
+    this.challenge = undefined;
+    this.watchId = null;
+  }
+
+  visibleGuards() {
+    const cam = this.watched;
+    return cam ? this.guards.guards.filter((g) => onFeed(this, cam, g)) : [];
+  }
+
+  tagFromFeed(id: string, camera: string): ActionResult {
+    const guard = this.visibleGuards().find((g) => g.id === id && g.mood !== 'down');
+    if (!guard || this.watchId !== camera) return { accepted: false, reason: 'not-visible' };
+    guard.tagged = true;
+    return { accepted: true };
+  }
+
+  private lookingAt(target: Point, height: number, input: SimInput, tolerance: number) {
+    const p = this.player,
+      d = distance(p.position, target);
+    const off = bearing(p.position, target) - (input.yaw ?? p.facing);
+    const eye = p.stance === 'prone' ? 0.44 : p.stance === 'crouch' ? 1.06 : 1.55;
+    const pitch = Math.atan2(elevation(target) + height - elevation(p.position) - eye, d);
+    return (
+      Math.cos(off) >= Math.cos(tolerance) &&
+      Math.abs(pitch - (input.pitch ?? 0)) < tolerance + 0.55 / Math.max(d, 1) &&
+      this.world.hasLineOfSight(p.position, target, { lowCoverBlocks: p.stance !== 'stand' })
+    );
+  }
+
+  hackTarget(input: SimInput) {
+    return this.devices.cameras.find(
+      ({ def, mode }) =>
+        mode === 'online' &&
+        sameFloor(def.position, this.player.position) &&
+        distance(def.position, this.player.position) <= 3 &&
+        this.lookingAt(def.position, def.height, input, 0.38),
+    );
+  }
+
+  completeHack(kind: HackKind, targetId: string, result: HackResult, hackId?: string): ActionResult {
+    if (
+      this.mission.status !== 'active' ||
+      !result ||
+      !['clean', 'noisy', 'partial', 'aborted', 'failed'].includes(result.outcome)
+    )
+      return { accepted: false, reason: 'invalid-hack' };
+    const camera = this.devices.cameras.find((c) => c.def.id === targetId);
+    if (kind === 'camera') {
+      const ch = this.challenge,
+        p = this.player.position;
+      if (
+        !ch ||
+        ch.id !== hackId ||
+        ch.target !== targetId ||
+        ch.expires < this.time ||
+        !camera ||
+        camera.mode !== 'online' ||
+        !sameFloor(camera.def.position, p) ||
+        distance(camera.def.position, p) > 3 ||
+        !this.world.hasLineOfSight(camera.def.position, p)
+      )
+        return { accepted: false, reason: 'invalid-prompt' };
+      this.challenge = undefined;
+    } else if (kind !== 'breach' || !this.breachable || this.breachable !== targetId)
+      return { accepted: false, reason: 'not-inside' };
     if (result.outcome === 'aborted') return { accepted: false, reason: 'aborted' };
-    this.addTrace(traceAdded);
+    this.addTrace(Math.max(0, Math.min(100, Number(result.traceAdded) || 0)));
     if (result.outcome === 'failed') {
-      this.say('system', 'Breach rejected. Security net logged the attempt.');
       this.raiseAlert(1, 'network-intrusion');
-      return { accepted: false, reason: 'breach-failed' };
+      return { accepted: false, reason: 'hack-failed' };
     }
-
-    const newlyOwned = !this.zones.has(terminal.def.grantsZone);
-    this.zones.add(terminal.def.grantsZone);
-    if (newlyOwned) this.say('system', `${terminal.def.grantsZone.toUpperCase()} net compromised.`);
-    if (target.type === 'camera') {
-      const c = this.devices.byId.get(target.id) as CameraRuntime;
-      c.mode = 'disabled';
-      c.modeUntil = this.time + (HACK_DISABLE_SECONDS[result.outcome] ?? 8);
+    if (kind === 'camera' && camera) {
+      camera.mode = 'disabled';
+      camera.modeUntil = this.time + HACK_DISABLE_SECONDS[result.outcome];
+    } else {
+      this.zones.add(targetId);
+      this.say('system', targetId.toUpperCase() + ' network unlocked.');
     }
     return { accepted: true };
   }
@@ -321,32 +416,79 @@ export class Simulation {
     }
   }
 
-  private updatePickups() {
+  nearbyPickup() {
     const p = this.player.position;
-    for (const pk of this.pickups) {
-      if (pk.taken) continue;
-      if (Math.hypot(p.x - pk.def.position.x, p.z - pk.def.position.z) > PICKUP_RADIUS) continue;
-      pk.taken = true;
-      const amount = pk.def.amount ?? 1;
-      this.addItem(pk.def.kind, amount);
-      this.lastPickup = { text: `${ITEM_NAMES[pk.def.kind]}${amount > 1 ? ` ×${amount}` : ''}`, time: this.time };
-      if (!this.player.equipped && pk.def.kind !== 'tranq-darts') this.player.equipped = pk.def.kind;
-    }
+    return this.pickups.find(
+      (pk) =>
+        !pk.taken &&
+        sameFloor(pk.def.position, p) &&
+        distance(p, pk.def.position) <= PICKUP_RADIUS &&
+        this.world.hasLineOfSight(p, pk.def.position),
+    );
+  }
+
+  private collect(pk: PickupRuntime) {
+    pk.taken = true;
+    const amount = pk.def.amount ?? 1;
+    this.addItem(pk.def.kind, amount);
+    this.lastPickup = { text: `${ITEM_NAMES[pk.def.kind]}${amount > 1 ? ` ×${amount}` : ''}`, time: this.time };
+    if (!this.player.equipped && pk.def.kind !== 'tranq-darts') this.player.equipped = pk.def.kind;
   }
 
   /** Last thing picked up (the desktop shows a brief indicator). */
   lastPickup: { text: string; time: number } | null = null;
 
-  private occupied(p: Vec2): boolean {
+  private occupied(p: Point): boolean {
     const tx = Math.floor(p.x);
     const tz = Math.floor(p.z);
-    const on = (q: Vec2) => Math.abs(q.x - (tx + 0.5)) < 0.9 && Math.abs(q.z - (tz + 0.5)) < 0.9;
+    const on = (q: Point) => sameFloor(p, q) && Math.abs(q.x - (tx + 0.5)) < 0.9 && Math.abs(q.z - (tz + 0.5)) < 0.9;
     return on(this.player.position) || this.guards.guards.some((g) => on(g.position));
   }
 
   // -------------------------------------------------------------------------
   // Phone snapshot
   // -------------------------------------------------------------------------
+
+  mapSnapshot(): MapSnapshot {
+    const l = this.level;
+    return {
+      levelId: l.id,
+      name: l.name,
+      width: this.world.width,
+      height: this.world.height,
+      tiles: l.tiles,
+      interiors: l.interiors,
+      rooms: l.rooms,
+      buildings: l.buildings ?? [],
+      extraction: l.extraction ?? this.world.findChar('P')[0],
+    };
+  }
+
+  private tracks(): TrackedEnemy[] {
+    const visible = this.visibleGuards();
+    return this.guards.guards
+      .filter((g) => g.tagged || visible.includes(g))
+      .map((g) => ({
+        id: g.id,
+        position: { x: g.position.x, z: g.position.z },
+        facing: g.facing,
+        floor: floorOf(g.position),
+        tagged: !!g.tagged,
+        lastSeenAt: this.time,
+        source: g.tagged ? 'tag' : 'camera',
+        confidence: 'confirmed',
+        status:
+          g.mood === 'down'
+            ? 'down'
+            : g.mood === 'alert'
+              ? 'alert'
+              : g.mood === 'suspicious'
+                ? 'suspicious'
+                : g.mood === 'investigate' || g.mood === 'search'
+                  ? 'searching'
+                  : 'calm',
+      }));
+  }
 
   snapshot(): CompanionSnapshot {
     const devices: DeviceSnapshot[] = this.devices.defs.map((def) => {
@@ -359,13 +501,44 @@ export class Simulation {
       }
       if (def.type === 'door') state = { locked: (rt as DoorRuntime).locked };
       if (def.type === 'terminal') state = { inRange: this.player.accessPoint === def.id };
-      return { id: def.id, type: def.type, name: def.name, zone: def.networkZone, position: def.position, state, actions: this.deviceActions(def.id) };
+      return {
+        building: this.world.interiorAt(def.position)?.id ?? null,
+        floor: floorOf(def.position),
+        ...(def.type === 'camera' ? { facing: (rt as CameraRuntime).facing, fov: def.fov, range: def.range } : {}),
+        id: def.id,
+        type: def.type,
+        name: def.name,
+        zone: def.networkZone,
+        position: def.position,
+        state,
+        actions: this.deviceActions(def.id),
+      };
     });
     return {
       time: round(this.time, 1),
-      mission: { status: this.mission.status, objective: this.level.objective },
+      mission: {
+        status: this.mission.status,
+        objective: this.level.objective,
+        objectives: [
+          { id: 'primary', text: this.level.objective, optional: false, done: this.mission.status === 'complete' },
+        ],
+      },
       player: {
         position: { x: round(this.player.position.x, 2), z: round(this.player.position.z, 2) },
+        building: this.world.interiorAt(this.player.position)?.id ?? null,
+        floor: floorOf(this.player.position),
+        breachable: this.breachable,
+        activity: this.player.travel
+          ? 'climbing'
+          : this.player.uplink
+            ? 'hacking'
+            : this.player.aiming
+              ? 'aiming'
+              : Math.hypot(this.player.velocity.x, this.player.velocity.z) > 0.05
+                ? this.player.stance === 'prone'
+                  ? 'crawling'
+                  : 'moving'
+                : 'idle',
         facing: round(this.player.facing, 2),
         stance: this.player.stance,
         uplink: this.player.uplink,
@@ -379,7 +552,7 @@ export class Simulation {
       trace: Math.round(this.trace),
       zones: [...this.zones],
       devices,
-      enemies: this.stealth.trackedEnemies(this.time),
+      enemies: this.tracks(),
     };
   }
 
@@ -431,10 +604,114 @@ export class Simulation {
     };
   }
 
+  nearbyLink() {
+    const pos = this.player.position;
+    return this.world.links.find(
+      (l) =>
+        sameFloor(pos, l.from) &&
+        distance(pos, l.from) <= 1.15 &&
+        this.world.hasLineOfSight(pos, l.from) &&
+        this.world.isWalkable(l.to, true),
+    );
+  }
+
+  nearbyDoor() {
+    const pos = this.player.position;
+    return this.devices.doors.find(
+      (d) =>
+        !d.def.isExit &&
+        sameFloor(pos, d.def.position) &&
+        distance(pos, d.def.position) < 1.55 &&
+        this.world.hasLineOfSight(pos, d.def.position),
+    );
+  }
+
+  prompt(input: SimInput) {
+    const p = this.player;
+    if (p.travel || p.uplink || this.mission.status !== 'active') return null;
+    if (this.hackTarget(input)) return 'H · Hack camera';
+    const pickup = this.nearbyPickup();
+    if (pickup) return 'E · ' + ITEM_NAMES[pickup.def.kind];
+    const link = this.nearbyLink();
+    if (link) return link.kind === 'drain' && p.stance !== 'prone' ? 'Z · Go prone' : 'E · ' + link.kind;
+    const door = this.nearbyDoor();
+    if (door) return door.locked ? 'E · Open door' : 'E · Close door';
+    return null;
+  }
+
+  private interact() {
+    const p = this.player,
+      pickup = this.nearbyPickup(),
+      link = this.nearbyLink(),
+      door = this.nearbyDoor();
+    if (pickup) this.collect(pickup);
+    else if (link) {
+      if ((link.kind === 'drain' || !this.world.isWalkable(link.to)) && p.stance !== 'prone') return;
+      p.travel = { link, start: this.time, duration: link.kind === 'climb' ? 1.2 : link.kind === 'drop' ? 0.45 : 0.85 };
+      p.facing = bearing(link.from, link.to);
+      p.velocity = { x: 0, z: 0 };
+    } else if (door && (door.locked || !this.occupied(door.def.position))) {
+      door.locked = !door.locked;
+      this.world.setDoorLocked(door.def.position, door.locked);
+      this.pendingSounds.push({
+        position: door.def.position,
+        radius: 5,
+        intensity: 0.55,
+        category: 'door',
+        source: 'player',
+        time: this.time,
+      });
+    }
+  }
+
   private updatePlayer(dt: number, input: SimInput) {
     const p = this.player;
-    p.stance = input.crouch ? 'crouch' : 'stand';
-    p.sprinting = input.sprint && !input.crouch && !p.uplink;
+    if (p.travel) {
+      const { start, duration, link } = p.travel;
+      if (this.time >= start + duration) {
+        p.position = { ...link.to };
+        p.room = this.world.roomAt(p.position)?.id ?? null;
+        p.travel = undefined;
+      }
+      return;
+    }
+    const inDuct = this.world.tileAt(p.position).char === 'v';
+    p.stance = inDuct || input.prone ? 'prone' : input.crouch ? 'crouch' : 'stand';
+    p.aiming = !!input.aiming && !p.uplink;
+    p.sprinting = input.sprint && p.stance === 'stand' && !p.uplink && !p.aiming;
+    if (p.uplink) {
+      p.velocity = { x: 0, z: 0 };
+      return;
+    }
+    if (input.interact) this.interact();
+    if (p.travel) return;
+    if (p.aiming && input.tag) {
+      const g = this.guards.guards
+        .filter(
+          (g) =>
+            g.mood !== 'down' &&
+            distance(p.position, g.position) < (p.equipped === 'binoculars' ? 65 : 30) &&
+            this.lookingAt(g.position, 1.25, input, 0.06),
+        )
+        .sort((a, b) => distance(p.position, a.position) - distance(p.position, b.position))[0];
+      if (g) {
+        g.tagged = true;
+        this.lastPickup = { text: 'Guard tagged', time: this.time };
+      }
+    }
+    const camera = input.hack && this.hackTarget(input);
+    if (camera) {
+      const id = 'quick-' + ++this.sequence;
+      this.challenge = { id, target: camera.def.id, expires: this.time + 30 };
+      this.onPrompt?.({
+        type: 'HACK_PROMPT',
+        hackId: id,
+        kind: 'camera',
+        targetId: camera.def.id,
+        targetName: camera.def.name,
+        seed: this.sequence,
+      });
+    }
 
     let mx = input.move.x;
     let mz = input.move.z;
@@ -443,24 +720,36 @@ export class Simulation {
       mx /= len;
       mz /= len;
     }
-    if (p.uplink) {
-      mx = 0;
-      mz = 0;
-    }
-    const speed = p.sprinting ? PLAYER_SPEED.sprint : p.stance === 'crouch' ? PLAYER_SPEED.crouch : PLAYER_SPEED.walk;
+
+    const speed =
+      p.stance === 'prone'
+        ? 0.82
+        : p.aiming
+          ? 1.15
+          : p.sprinting
+            ? PLAYER_SPEED.sprint
+            : p.stance === 'crouch'
+              ? PLAYER_SPEED.crouch
+              : PLAYER_SPEED.walk;
     const accel = 1 - Math.exp(-14 * dt);
     p.velocity.x += (mx * speed - p.velocity.x) * accel;
     p.velocity.z += (mz * speed - p.velocity.z) * accel;
 
     const before = p.position;
-    p.position = this.world.moveCircle(before, { x: p.velocity.x * dt, z: p.velocity.z * dt }, p.radius);
+    p.position = this.world.moveCircle(
+      before,
+      { x: p.velocity.x * dt, z: p.velocity.z * dt },
+      p.radius,
+      p.stance === 'prone',
+    );
     const moved = Math.hypot(p.position.x - before.x, p.position.z - before.z);
     if (dt > 0) {
       // Real velocity after collision (so sliding into walls reads as slow).
       p.velocity.x = (p.position.x - before.x) / dt;
       p.velocity.z = (p.position.z - before.z) / dt;
     }
-    if (len > 0.1 && !p.uplink) p.facing = Math.atan2(mz, mx);
+    if (p.aiming && input.yaw !== undefined) p.facing = input.yaw;
+    else if (len > 0.1) p.facing = Math.atan2(mz, mx);
 
     // Footsteps -> sound events
     this.stride += moved;
@@ -469,7 +758,7 @@ export class Simulation {
       this.stride = 0;
       const surface = this.world.tileAt(p.position).surface;
       const base = surface === 'metal' ? 4.5 : surface === 'concrete' ? 3 : 2.5;
-      const mult = p.sprinting ? 2.2 : p.stance === 'crouch' ? 0.35 : 1;
+      const mult = p.stance === 'prone' ? 0.15 : p.sprinting ? 2.2 : p.stance === 'crouch' ? 0.35 : 1;
       this.pendingSounds.push({
         position: { ...p.position },
         radius: base * mult,
@@ -480,19 +769,7 @@ export class Simulation {
       });
     }
 
-    const room = this.world.roomAt(p.position);
-    if (room) p.room = room.id;
-    else if (!this.world.isIndoor(p.position)) p.room = null; // keep last room while in a doorway
-    this.updatePickups();
-
-    // Access point in range?
-    p.accessPoint = null;
-    for (const t of this.devices.terminals) {
-      if (Math.hypot(p.position.x - t.def.position.x, p.position.z - t.def.position.z) <= t.def.useRadius) {
-        p.accessPoint = t.def.id;
-        break;
-      }
-    }
+    p.room = this.world.roomAt(p.position)?.id ?? null;
   }
 
   private updateDevices(dt: number) {

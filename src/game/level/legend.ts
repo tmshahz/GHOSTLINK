@@ -5,6 +5,10 @@
  *   ','  outdoor ground (asphalt)
  *   '.'  indoor floor (concrete)
  *   '_'  doorway / open threshold (walkable)
+ *   'v'  low crawl duct, prone only
+ *   '='  open-air terrace
+ *   '^'  stairwell / ladder landing
+ *   'W'  vaultable window (link required)
  *   'P'  player spawn (outdoor ground)
  *   'X'  exit door (walkable trigger, completes the milestone)
  *   '#'  wall            - blocks movement and sight
@@ -47,6 +51,10 @@ export const LEGEND: Record<string, TileInfo> = {
   ',': T(',', true, false, false, 'asphalt', 0),
   '.': T('.', true, false, false, 'concrete', 0),
   _: T('_', true, false, false, 'metal', 0),
+  v: T('v', true, false, false, 'metal', 0),
+  '=': T('=', true, false, false, 'concrete', 0),
+  '^': T('^', true, false, false, 'metal', 0),
+  W: T('W', false, false, true, 'none', .82),
   P: T('P', true, false, false, 'asphalt', 0),
   X: T('X', true, false, false, 'metal', 0),
   '#': T('#', false, true, false, 'none', 3.2),

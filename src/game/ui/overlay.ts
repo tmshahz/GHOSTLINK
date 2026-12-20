@@ -83,7 +83,7 @@ export class Overlay {
 
   /** Brief item-selection indicator, fades after a moment. */
   flashKit(text: string) {
-    this.kit.textContent = text;
+    if(this.kit.textContent!==text)this.kit.textContent=text;
     this.kit.classList.add('on');
     clearTimeout(this.kitTimer);
     this.kitTimer = window.setTimeout(() => this.kit.classList.remove('on'), 2200);
@@ -100,11 +100,30 @@ export class Overlay {
     $('#end-detail').textContent = detail;
   }
 
-  toggleFallback() {
+  private desktop=document.createElement('div');
+  private closeLink?:()=>void;
+
+  async toggleFallback(phone=false) {
     if (!this.code) return;
-    const show = this.fallback.hidden;
-    this.fallback.hidden = !show;
-    if (show && !this.fallbackFrame.src) this.fallbackFrame.src = `/phone.html?code=${this.code}&embedded=1`;
+    if (!this.fallback.hidden) {
+      this.fallback.hidden=true;
+      this.closeLink?.();
+      this.closeLink=undefined;
+      this.fallbackFrame.removeAttribute('src');
+      return;
+    }
+    document.exitPointerLock();
+    this.fallback.hidden=false;
+    this.fallbackFrame.hidden=!phone;
+    this.desktop.hidden=phone;
+    if(phone){
+      this.fallbackFrame.src = `/phone.html?code=${this.code}&embedded=1`;
+      return;
+    }
+    this.fallback.append(this.desktop);
+    this.desktop.className='desktop-link';
+    const {mountLink}=await import('./desktopLink');
+    if(!this.fallback.hidden)this.closeLink=mountLink(this.desktop,this.code,()=>document.exitPointerLock());
   }
 
   toggleDebug(): boolean {

@@ -257,3 +257,62 @@ body {
 #kit.on {
   opacity: 1;
 }
+
+#reticle {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 7px;
+  height: 7px;
+  border: 1px solid white;
+  border-radius: 50%;
+  box-shadow: 0 0 3px #000;
+  pointer-events: none;
+}
+#kit {
+  max-width: 65vw;
+  white-space: pre-wrap;
+  line-height: 2;
+}
+#prompt {
+  background: #06111bee;
+  padding: 6px;
+}
+#fallback {
+  overflow: auto;
+}
+.desktop-link {
+  padding: 14px;
+  color: var(--ink);
+  font-size: 12px;
+}
+.desktop-link strong {
+  color: var(--ghost);
+}
+.desktop-link button {
+  background: #0b1d2b;
+  border: 1px solid #264455;
+  color: #aeeaff;
+  padding: 7px 9px;
+  margin: 2px;
+  cursor: pointer;
+  font: inherit;
+}
+.desktop-link button:hover {
+  background: #175476;
+}
+.feed {
+  position: relative;
+  width: 100%;
+}
+.feed img {
+  width: 100%;
+  display: block;
+}
+.feed button {
+  position: absolute;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+}

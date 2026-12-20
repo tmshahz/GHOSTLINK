@@ -1,3 +1,4 @@
+import {elevation} from '../level/types';
 import * as THREE from 'three';
 import { EMP_RADIUS, type ItemEffect } from '../items';
 import type { Simulation } from '../sim/simulation';
@@ -44,17 +45,17 @@ export class ItemsWithEffects extends ItemsView {
     mesh.material.opacity = 0.75 * (1 - t);
     switch (kind) {
       case 'dart':
-        mesh.position.set(from.x + dx / 2, 1.15, from.z + dz / 2);
+        mesh.position.set(from.x + dx / 2, elevation(from)+1.15, from.z + dz / 2);
         mesh.rotation.y = -Math.atan2(dz, dx);
         mesh.scale.x = Math.hypot(dx, dz);
         break;
       case 'throw':
         mesh.material.opacity = 0.9;
-        mesh.position.set(from.x + t * dx, 0.1 + (1 - t) * (1.05 + 6 * t), from.z + t * dz);
+        mesh.position.set(from.x + t * dx, elevation(from)+0.1 + (1 - t) * (1.05 + 6 * t), from.z + t * dz);
         mesh.rotation.z = t * Math.PI * 3;
         break;
       case 'emp':
-        mesh.position.set(to.x, 0.06, to.z);
+        mesh.position.set(to.x, elevation(to)+0.06, to.z);
         mesh.scale.setScalar(EMP_RADIUS * (1 - (1 - t) ** 2));
     }
   }

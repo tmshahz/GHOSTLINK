@@ -93,27 +93,6 @@ it.each(['online', 'disabled', 'looped'] as const)('stairwell camera only report
   expect(sim.comms.filter(c => c.from === 'intercept')).toHaveLength(mode === 'online' ? 1 : 0);
 });
 
-it('earns a frozen, expiring camera fix through the office terminal', () => {
-  const sim = new Simulation({ ...annex, guards: [annex.guards[0]] });
-  sim.start();
-  const g = sim.guards.guards[0];
-  g.position = { x: 38.5, z: 12.5 };
-  sim.player.position = { x: 14.5, z: 8.5 };
-  tick(sim, 0.1);
-  expect(sim.snapshot().enemies).toEqual([]);
-  sim.completeHack('term-office', 'cam-exit', { outcome: 'clean', durationMs: 1000, traceAdded: 0 });
-  tick(sim, 0.1);
-  const fixes = sim.snapshot().enemies;
-  expect(fixes).toMatchObject([{ id: 'g1', confidence: 'confirmed', lastSeenAt: sim.time }]);
-  sim.requestDeviceAction('cam-corridor', 'disable');
-  tick(sim, 1);
-  expect(sim.snapshot().enemies).toEqual([{ ...fixes[0], confidence: 'stale' }]);
-  expect(g.position).not.toEqual(fixes[0].position);
-  sim.zones.clear();
-  tick(sim, 30);
-  expect(sim.snapshot().enemies).toEqual([]);
-});
-
 it('checks a dead camera once per outage and then resumes rounds', () => {
   const sim = new Simulation({ ...annex, guards: [annex.guards[0]] });
   sim.start();

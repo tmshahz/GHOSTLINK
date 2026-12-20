@@ -3,13 +3,15 @@
  * Angle convention: radians, direction = (cos a, sin a) in (x, z). See shared/events.ts.
  */
 import type { AlertLevel, InventoryItem, ItemKind, MissionStatus, NetworkZoneId, Stance, Vec2 } from '../../shared/events';
-import type { CameraDevice, DeviceDefinition, DoorDevice, LightDevice, TerminalDevice } from '../level/types';
+import type { Point, Link, CameraDevice, DeviceDefinition, DoorDevice, LightDevice, TerminalDevice } from '../level/types';
 import type { World } from './world';
 
 export type GuardMood = 'patrol' | 'suspicious' | 'investigate' | 'search' | 'alert' | 'returning' | 'down';
 
 export interface PlayerState {
-  position: Vec2;
+  aiming: boolean;
+  travel?: { link: Link; start: number; duration: number };
+  position: Point;
   /** Current velocity (m/s). */
   velocity: Vec2;
   facing: number;
@@ -29,8 +31,9 @@ export interface PlayerState {
 }
 
 export interface GuardState {
+  tagged?: boolean;
   id: string;
-  position: Vec2;
+  position: Point;
   facing: number;
   mood: GuardMood;
   /** 0..1 how close this guard is to fully spotting the player. Not shown on desktop. */
@@ -46,7 +49,7 @@ export interface GuardState {
 }
 
 export interface SoundEvent {
-  position: Vec2;
+  position: Point;
   /** Audible radius in metres. */
   radius: number;
   /** 0..1 */
@@ -101,9 +104,7 @@ export interface MissionState {
 }
 
 export type GuardStimulus =
-  | { kind: 'camera'; position: Vec2 }
-  | { kind: 'dart'; guardId: string }
-  | { kind: 'emp'; position: Vec2; radius: number };
+  { kind: 'camera'; position: Point } | { kind: 'dart'; guardId: string } | { kind: 'emp'; position: Point; radius: number };
 
 /** Read/write view of the world passed to AI and stealth systems every tick. */
 export interface SimContext {
@@ -117,7 +118,7 @@ export interface SimContext {
   /** Sounds emitted during this tick. */
   sounds: readonly SoundEvent[];
   /** Gameplay light level 0..1 at a ground point (respects device state and walls). */
-  lightAt(p: Vec2): number;
+  lightAt(p: Point): number;
   alertLevel: AlertLevel;
   raiseAlert(level: AlertLevel, reason: string): void;
   /** Ends the mission in failure (e.g. guard catches the player). */
@@ -140,6 +141,4 @@ export interface GuardSystem {
 /** Implemented in src/game/stealth (Codex lane): cameras watching, tracking info for the phone. */
 export interface StealthSystem {
   update(dt: number, ctx: SimContext, guards: readonly GuardState[]): void;
-  /** Enemies Ghostlink currently has information about (for the phone). */
-  trackedEnemies(time: number): import('../../shared/events').TrackedEnemy[];
 }

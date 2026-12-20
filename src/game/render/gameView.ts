@@ -1,160 +1,143 @@
-/**
- * Owns the Three.js renderer and scene. Reads the Simulation each frame; never writes to it.
- */
 import * as THREE from 'three';
+import type { FrameTarget } from '../../shared/events';
+import { elevation, type Point } from '../level/types';
 import type { Simulation } from '../sim/simulation';
+import { FEED_PITCH } from '../stealth/cameras';
+import { distance } from '../stealth/perception';
 import { Atmosphere } from './atmosphere';
 import { CameraRig } from './cameraRig';
-import { GuardView, PlayerView } from './characters';
+import { Actor } from './characters';
 import { DevicesView } from './devicesView';
-import { ItemsWithEffects as ItemsView } from './itemEffects';
+import { ItemsWithEffects } from './itemEffects';
 import { LevelMesh } from './levelMesh';
-import { PALETTE } from './materials';
-
-const FOG_OUTDOOR = { near: 52, far: 86 };
-const FOG_INDOOR = { near: 58, far: 110 };
 
 export class GameView {
-  readonly renderer: THREE.WebGLRenderer;
+  readonly renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   readonly scene = new THREE.Scene();
-  readonly rig: CameraRig;
+  readonly rig = new CameraRig();
   private level: LevelMesh;
   private devices: DevicesView;
   private atmosphere: Atmosphere;
-  private itemsView: ItemsView;
-  private xray: THREE.MeshBasicMaterial;
-  private player: PlayerView;
-  private guards: GuardView[];
-  private guardCones: THREE.Mesh[] = [];
-  private fog: THREE.Fog;
-  private moon: THREE.DirectionalLight;
-  private size = { w: 1, h: 1 };
+  private player = new Actor('operative');
+  private guards: Actor[];
+  private effects: ItemsWithEffects;
+  private cones: THREE.Mesh[] = [];
   private debug = false;
+  private lens = new THREE.PerspectiveCamera(60, 16 / 9, 0.09, 80);
+  private buffer = document.createElement('canvas');
 
-  constructor(private sim: Simulation, container: HTMLElement) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.55;
-    this.renderer.autoClear = false;
-    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+  constructor(
+    private sim: Simulation,
+    container: HTMLElement,
+  ) {
     container.appendChild(this.renderer.domElement);
-
-    this.scene.background = new THREE.Color(PALETTE.void);
-    this.fog = new THREE.Fog(PALETTE.fog, FOG_OUTDOOR.near, FOG_OUTDOOR.far);
-    this.scene.fog = this.fog;
-
-    // Night base light: cold moon + faint sky bounce. Fixtures do the rest.
-    this.scene.add(new THREE.HemisphereLight(0x3d5574, 0x0d1116, 1.15));
-    this.scene.add(new THREE.AmbientLight(0x1a2532, 0.35));
-    this.moon = new THREE.DirectionalLight(0x9db4e0, 0.9);
-    this.moon.position.set(-18, 30, 10);
-    this.moon.castShadow = true;
-    this.moon.shadow.mapSize.set(2048, 2048);
-    const cam = this.moon.shadow.camera;
-    cam.left = -26;
-    cam.right = 26;
-    cam.top = 26;
-    cam.bottom = -26;
-    cam.near = 1;
-    cam.far = 90;
-    this.moon.shadow.bias = -0.0008;
-    this.moon.shadow.normalBias = 0.02;
-    const w = sim.world;
-    this.moon.target.position.set(w.width / 2, 0, w.height / 2);
-    this.moon.position.add(this.moon.target.position);
-    this.scene.add(this.moon, this.moon.target);
-
-    this.level = new LevelMesh(sim.level, sim.world);
+    this.buffer.width = 320;
+    this.buffer.height = 180;
+    this.scene.background = new THREE.Color(0x152235);
+    this.scene.fog = new THREE.FogExp2(0x152235, 0.016);
+    const moon = new THREE.DirectionalLight(0xaacaee, 1.25);
+    moon.position.set(-12, 23, 9);
+    this.scene.add(new THREE.HemisphereLight(0xb6d2f5, 0x525868, 1.12), moon);
+    this.level = new LevelMesh(sim.world);
     this.devices = new DevicesView(sim);
     this.atmosphere = new Atmosphere(sim.world);
-    this.player = new PlayerView();
-    this.itemsView = new ItemsView(sim);
-    this.scene.add(this.itemsView.group);
-    // See-through silhouette: the operative's meshes also live on layer 1 and are drawn a
-    // second time only where something hides them (depth test reversed).
-    this.player.rig.root.traverse((o) => o instanceof THREE.Mesh && !o.userData.noXray && o.layers.enable(1));
-    this.xray = new THREE.MeshBasicMaterial({
-      color: PALETTE.ghost,
-      transparent: true,
-      opacity: 0.24,
-      depthFunc: THREE.GreaterDepth,
-      depthWrite: false,
+    this.effects = new ItemsWithEffects(sim);
+    this.scene.add(this.player.rig.root, this.level.group, this.devices.group, this.atmosphere.group, this.effects.group);
+    this.guards = sim.guards.guards.map((g, i) => {
+      const type = sim.level.guards[i].type;
+      const actor = new Actor(type === 'heavy' ? 'guard-heavy' : type === 'commander' ? 'colonel' : 'guard');
+      const geo = new THREE.CircleGeometry(g.visionRange, 24, -g.visionFov / 2, g.visionFov).rotateX(-Math.PI / 2);
+      const cone = new THREE.Mesh(
+        geo,
+        new THREE.MeshBasicMaterial({ color: 0xffac43, transparent: true, opacity: 0.16, depthWrite: false }),
+      );
+      this.cones.push(cone);
+      this.scene.add(actor.rig.root, cone);
+      return actor;
     });
-    this.guards = sim.guards.guards.map((_, i) => new GuardView(i < 2));
-    this.scene.add(this.level.group, this.devices.group, this.atmosphere.group, this.player.rig.root);
-    for (const g of this.guards) this.scene.add(g.rig.root);
-
-    // Debug vision cones for guards
-    for (const g of sim.guards.guards) {
-      const geo = new THREE.CircleGeometry(g.visionRange, 24, -g.visionFov / 2, g.visionFov);
-      geo.rotateX(-Math.PI / 2);
-      const cone = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: PALETTE.amber, transparent: true, opacity: 0.1, depthWrite: false }));
-      cone.visible = false;
-      this.guardCones.push(cone);
-      this.scene.add(cone);
-    }
-
-    this.rig = new CameraRig(sim.player.position);
     this.resize();
     window.addEventListener('resize', () => this.resize());
-    this.renderer.domElement.addEventListener('wheel', (e) => this.rig.zoom(e.deltaY), { passive: true });
   }
-
   setDebug(on: boolean) {
     this.debug = on;
-    this.devices.setDebug(on);
   }
-
-  render(dt: number, time: number) {
-    const p = this.sim.player;
-    this.player.update(p, dt, time);
+  private resize() {
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.35, Math.sqrt(2100000 / (innerWidth * innerHeight))));
+    this.renderer.setSize(innerWidth, innerHeight);
+    this.rig.camera.aspect = innerWidth / innerHeight;
+  }
+  private prepare(focus: Point, feed = false) {
+    this.level.update(focus);
+    this.devices.update(focus);
     this.sim.guards.guards.forEach((g, i) => {
-      this.guards[i]?.update(g, dt);
-      const cone = this.guardCones[i];
-      if (cone) {
-        cone.visible = this.debug;
-        cone.position.set(g.position.x, 0.04, g.position.z);
+      const actor = this.guards[i];
+      actor.rig.root.visible = distance(g.position, focus) < 78 && this.sim.world.hasLineOfSight(focus, g.position);
+      if (actor.rig.root.visible) actor.guard(g, this.sim.time);
+      const cone = this.cones[i];
+      cone.visible = this.debug && !feed;
+      if (cone.visible) {
+        cone.position.set(g.position.x, elevation(g.position) + 0.04, g.position.z);
         cone.rotation.y = -g.facing;
       }
     });
-    this.devices.update(time, dt);
-    this.itemsView.update(time);
-    const room = p.room ? this.sim.level.rooms.find((r) => r.id === p.room) ?? null : null;
-    const building = this.sim.world.interiorAt(p.position)?.id ?? (room ? room.building : null);
-    this.level.update(dt, p.position, room, building, time);
-    const indoor = this.sim.world.isIndoor(p.position);
-    this.atmosphere.update(dt, time, indoor);
-    const f = indoor ? FOG_INDOOR : FOG_OUTDOOR;
-    const k = 1 - Math.exp(-2 * dt);
-    this.fog.near += (f.near - this.fog.near) * k;
-    this.fog.far += (f.far - this.fog.far) * k;
-
-    this.rig.update(dt, p.position, p.velocity, this.size);
-    const cam = this.rig.camera;
-    this.renderer.clear();
-    this.renderer.render(this.scene, cam);
-
-    // Silhouette pass (no clear, no background, no shadow update)
-    const bg = this.scene.background;
-    this.scene.background = null;
-    this.scene.overrideMaterial = this.xray;
-    this.renderer.shadowMap.autoUpdate = false;
-    cam.layers.set(1);
-    this.renderer.render(this.scene, cam);
-    cam.layers.set(0);
-    this.renderer.shadowMap.autoUpdate = true;
-    this.scene.overrideMaterial = null;
-    this.scene.background = bg;
+  }
+  render(dt: number, time: number) {
+    const p = this.sim.player;
+    this.prepare(p.position);
+    this.player.player(p, this.sim.time);
+    this.player.rig.root.visible = this.rig.follow(this.sim, this.player.rig.root.position, dt);
+    this.effects.update(time);
+    this.atmosphere.update(dt, time, this.sim.world.isIndoor(p.position));
+    this.renderer.render(this.scene, this.rig.camera);
   }
 
-  private resize() {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    this.size = { w, h };
-    this.renderer.setSize(w, h);
-    this.rig.resize(w, h);
+  /** Render into the lower-left viewport just before the desktop redraw. No resize or second GL context. */
+  frame() {
+    const camera = this.sim.watched;
+    if (!camera) return null;
+    const { def, facing } = camera,
+      p = def.position,
+      c = this.lens;
+    c.position.set(p.x, elevation(p) + def.height, p.z);
+    c.rotation.set(FEED_PITCH, -facing - Math.PI / 2, 0, 'YXZ');
+    c.fov = THREE.MathUtils.radToDeg(2 * Math.atan((Math.tan(def.fov / 2) * 9) / 16));
+    c.far = def.range + 1;
+    c.updateProjectionMatrix();
+    this.prepare(p, true);
+    this.player.rig.root.visible = true;
+    const r = this.renderer,
+      ratio = r.getPixelRatio(),
+      width = 320,
+      height = 180;
+    const viewport = r.getViewport(new THREE.Vector4());
+    r.setViewport(0, 0, width / ratio, height / ratio);
+    r.render(this.scene, c);
+    this.buffer
+      .getContext('2d')!
+      .drawImage(r.domElement, 0, r.domElement.height - height, width, height, 0, 0, width, height);
+    r.setViewport(viewport);
+    const targets: FrameTarget[] = this.sim.visibleGuards().map((g) => {
+      const pos = g.position;
+      const head = new THREE.Vector3(pos.x, elevation(pos) + (g.mood === 'down' ? 0.48 : 1.86), pos.z).project(c);
+      const foot = new THREE.Vector3(pos.x, elevation(pos), pos.z).project(c);
+      const clamp = (n: number) => THREE.MathUtils.clamp(n, 0, 1);
+      const u = 0.5 + (head.x + foot.x) / 4,
+        v = clamp(0.5 - head.y / 2),
+        half = Math.max(0.018, (head.y - foot.y) * 0.065);
+      return {
+        enemyId: g.id,
+        tagged: !!g.tagged,
+        box: [clamp(u - half), v, clamp(u + half) - clamp(u - half), clamp(0.5 - foot.y / 2) - v],
+      };
+    });
+    return {
+      type: 'CAMERA_FRAME' as const,
+      cameraId: def.id,
+      time: this.sim.time,
+      width,
+      height,
+      targets,
+      image: this.buffer.toDataURL('image/jpeg', 0.62),
+    };
   }
 }

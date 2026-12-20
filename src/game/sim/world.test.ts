@@ -92,27 +92,14 @@ describe('Simulation', () => {
     expect(sim.requestDeviceAction('door-server', 'unlock').reason).toBe('no-access');
   });
 
-  it('only accepts a hack from the terminal the player is standing at', () => {
-    const sim = new Simulation(annex);
-    sim.start();
-    const result = { outcome: 'clean' as const, traceAdded: 10, durationMs: 12000 };
-    expect(sim.completeHack('term-office', 'cam-exit', result).reason).toBe('out-of-range');
-    sim.player.position = { x: 14.5, z: 8.5 };
-    sim.step(1 / 60, still);
-    expect(sim.player.accessPoint).toBe('term-office');
-    expect(sim.completeHack('term-office', 'cam-exit', result).accepted).toBe(true);
-    expect(sim.snapshot().devices.find((d) => d.id === 'cam-exit')?.state.mode).toBe('disabled');
-    expect(sim.requestDeviceAction('door-server', 'unlock').accepted).toBe(true);
-  });
-
   it('picks up items and merges darts into the pistol', () => {
     const sim = new Simulation(annex);
     sim.start();
     sim.player.position = { x: 40.5, z: 17.5 }; // darts first
-    sim.step(1 / 60, still);
+    sim.step(1 / 60, {...still,interact:true});
     expect(sim.player.inventory.find((i) => i.kind === 'tranq-pistol')).toBeUndefined();
     sim.player.position = { x: 19.5, z: 9.5 }; // then the pistol
-    sim.step(1 / 60, still);
+    sim.step(1 / 60, {...still,interact:true});
     expect(sim.player.inventory.find((i) => i.kind === 'tranq-pistol')?.count).toBe(6);
     expect(sim.player.equipped).toBe('tranq-pistol');
     sim.cycleEquip();

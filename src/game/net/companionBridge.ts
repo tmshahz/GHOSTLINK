@@ -2,14 +2,16 @@
  * Desktop side of the phone link. Hosts a relay room, streams compact snapshots,
  * and turns phone requests into validated Simulation calls.
  */
-import type { CompanionToGameEvent, GameToCompanionEvent, MapSnapshot } from '../../shared/events';
-import { PROTOCOL_VERSION, SNAPSHOT_HZ } from '../../shared/events';
+import type { CompanionToGameEvent, GameToCompanionEvent } from '../../shared/events';
+import { FEED_HZ, PROTOCOL_VERSION, SNAPSHOT_HZ } from '../../shared/events';
 import { RelayClient, type LinkStatus } from '../../shared/relayClient';
 import type { Simulation } from '../sim/simulation';
 
 export class CompanionBridge {
   readonly client: RelayClient<GameToCompanionEvent, CompanionToGameEvent>;
   private sinceSnapshot = 0;
+  private sinceFeed = 0;
+  renderFeed?: () => Extract<GameToCompanionEvent, { type: 'CAMERA_FRAME' }> | null;
   private commsSent = 0;
   onStatus?: (s: LinkStatus) => void;
   onCode?: (code: string) => void;
@@ -19,13 +21,14 @@ export class CompanionBridge {
       role: 'host',
       onStatus: (s) => {
         // Decision (brief §33 Q12): if the phone drops mid-hack, the uplink ends and the hack is lost.
-        if (s !== 'linked') this.sim.setUplink(false);
+        if (s !== 'linked') this.sim.disconnect();
         this.onStatus?.(s);
       },
       onCode: (c) => this.onCode?.(c),
       onPeerJoined: () => this.sendFullState(),
       onData: (e) => this.handle(e),
     });
+    sim.onPrompt = (event) => this.client.send(event);
     sim.onAlertChanged = (level, reason) => this.client.send({ type: 'ALERT_LEVEL_CHANGED', level, reason });
   }
 
@@ -38,24 +41,20 @@ export class CompanionBridge {
     if (!this.client.linked) return;
     this.sinceSnapshot += realDt;
     if (this.sinceSnapshot >= 1 / SNAPSHOT_HZ) {
-      this.sinceSnapshot = 0;
+      this.sinceSnapshot %= 1 / SNAPSHOT_HZ;
       this.client.send({ type: 'SESSION_STATE', state: this.sim.snapshot() });
+    }
+    this.sinceFeed += realDt;
+    if (this.sinceFeed >= 1 / FEED_HZ && this.sim.watched) {
+      this.sinceFeed %= 1 / FEED_HZ;
+      const frame = this.renderFeed?.();
+      if (frame) this.client.send(frame);
     }
     this.flushComms();
   }
 
   private sendFullState() {
-    const lvl = this.sim.level;
-    const map: MapSnapshot = {
-      levelId: lvl.id,
-      name: lvl.name,
-      width: this.sim.world.width,
-      height: this.sim.world.height,
-      tiles: lvl.tiles,
-      interiors: lvl.interiors.map(({ id, name, x, z, w, h }) => ({ id, name, x, z, w, h })),
-      rooms: lvl.rooms.map(({ id, name, x, z, w, h }) => ({ id, name, x, z, w, h })),
-    };
-    this.client.send({ type: 'MAP', map });
+    this.client.send({ type: 'MAP', map: this.sim.mapSnapshot() });
     this.client.send({ type: 'SESSION_STATE', state: this.sim.snapshot() });
     this.commsSent = 0;
     this.flushComms();
@@ -89,8 +88,16 @@ export class CompanionBridge {
         this.client.send({ type: 'SESSION_STATE', state: this.sim.snapshot() });
         break;
       }
-      case 'HACK_COMPLETED': {
-        const r = this.sim.completeHack(String(e.accessPointId), String(e.targetDeviceId), e.result);
+      case 'WATCH_CAMERA':
+        this.sim.watchCamera(e.cameraId);
+        break;
+      case 'TAG_ENEMY': {
+        const r = this.sim.tagFromFeed(e.enemyId, e.viaCameraId);
+        this.client.send({ type: 'ACTION_RESULT', requestId: e.requestId, ...r });
+        break;
+      }
+      case 'HACK_FINISHED': {
+        const r = this.sim.completeHack(e.kind, e.targetId, e.result, e.hackId);
         this.sim.setUplink(false);
         this.client.send({ type: 'ACTION_RESULT', requestId: String(e.requestId), ...r });
         this.client.send({ type: 'SESSION_STATE', state: this.sim.snapshot() });

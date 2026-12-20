@@ -1,74 +1,90 @@
-/**
- * Keyboard input -> world-space SimInput (camera-relative WASD).
- *   WASD / arrows  move      Shift  sprint      C  crouch (toggle)      F  flashlight
- *   1-3 / Q  equip / cycle kit     left click  use equipped item at the cursor
- *   `  debug overlay   P  desktop phone fallback
- */
 import type { SimInput } from './sim/simulation';
-import { SCREEN_RIGHT, SCREEN_UP } from './render/cameraRig';
+import type { CameraRig } from './render/cameraRig';
 
 export class Input {
-  private down = new Set<string>();
-  private crouch = false;
+  private keys = new Set<string>();
   private pressed = new Set<string>();
-  /** Pointer in normalised device coords (-1..1), or null if outside the window. */
-  pointer: { x: number; y: number } | null = null;
-  private clicked = false;
-
-  constructor() {
+  private stance = 'stand';
+  private right = false;
+  private unlockedLook = false;
+  wheel = 0;
+  enabled = false;
+  constructor(
+    private canvas: HTMLCanvasElement,
+    private rig: CameraRig,
+  ) {
     window.addEventListener('keydown', (e) => {
-      if (e.target instanceof HTMLInputElement) return;
-      if (!this.down.has(e.code)) this.pressed.add(e.code);
-      this.down.add(e.code);
-      if (e.code === 'KeyC') this.crouch = !this.crouch;
-      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'Backquote'].includes(e.code)) e.preventDefault();
+      if (e.repeat || e.target instanceof HTMLInputElement) return;
+      this.keys.add(e.code);
+      this.pressed.add(e.code);
+      if (e.code === 'KeyC') this.stance = this.stance === 'crouch' ? 'stand' : 'crouch';
+      if (e.code === 'KeyZ') this.stance = this.stance === 'prone' ? 'stand' : 'prone';
+      if (e.code === 'Enter' && !this.enabled) this.lock();
     });
-    window.addEventListener('keyup', (e) => this.down.delete(e.code));
-    window.addEventListener('blur', () => this.down.clear());
-    window.addEventListener('pointermove', (e) => {
-      this.pointer = { x: (e.clientX / window.innerWidth) * 2 - 1, y: -(e.clientY / window.innerHeight) * 2 + 1 };
+    window.addEventListener('keyup', (e) => this.keys.delete(e.code));
+    window.addEventListener('blur', () => this.clear());
+    // Browsers that deny pointer lock (embedded or accessibility mode) still allow relative look over the canvas.
+    document.addEventListener('pointerlockerror', () => {
+      this.unlockedLook = true;
     });
-    window.addEventListener('pointerleave', () => (this.pointer = null));
-    window.addEventListener('pointerdown', (e) => {
-      if (e.button === 0 && e.target instanceof HTMLCanvasElement) this.clicked = true;
+    document.addEventListener('pointerlockchange', () => {
+      if (!document.pointerLockElement) this.clear();
+    });
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    canvas.addEventListener(
+      'wheel',
+      (e) => {
+        this.wheel = Math.sign(e.deltaY);
+      },
+      { passive: true },
+    );
+    canvas.addEventListener('mousedown', (e) => {
+      if (!this.enabled) return;
+      if (!document.pointerLockElement && !this.unlockedLook) {
+        this.lock();
+        return;
+      }
+      if (e.button === 0) this.pressed.add('use');
+      if (e.button === 1) this.pressed.add('KeyT');
+      if (e.button === 2) this.right = true;
+    });
+    window.addEventListener('mouseup', (e) => {
+      if (e.button === 2) this.right = false;
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (document.pointerLockElement !== canvas && !(this.unlockedLook && e.target === canvas && this.enabled)) return;
+      const sensitivity = this.right ? 0.00155 : 0.003;
+      rig.yaw += e.movementX * sensitivity;
+      rig.pitch = Math.max(-1.15, Math.min(1.1, rig.pitch - e.movementY * sensitivity));
     });
   }
-
-  /** True once per key press. */
-  consume(code: string): boolean {
-    const had = this.pressed.has(code);
-    this.pressed.delete(code);
-    return had;
+  lock() {
+    void this.canvas.requestPointerLock()?.catch(() => {});
   }
-
-  /** True once per left click on the game canvas. */
-  consumeClick(): boolean {
-    const c = this.clicked;
-    this.clicked = false;
-    return c;
-  }
-
-  clearPressed() {
+  clear() {
+    this.keys.clear();
     this.pressed.clear();
+    this.right = false;
   }
-
+  down(code: string) {
+    return this.keys.has(code);
+  }
+  consume(code: string) {
+    return this.pressed.delete(code);
+  }
   read(): SimInput {
-    const k = (c: string) => (this.down.has(c) ? 1 : 0);
-    const up = k('KeyW') || k('ArrowUp');
-    const down = k('KeyS') || k('ArrowDown');
-    const right = k('KeyD') || k('ArrowRight');
-    const left = k('KeyA') || k('ArrowLeft');
-    const fwd = up - down;
-    const side = right - left;
-    let x = SCREEN_UP.x * fwd + SCREEN_RIGHT.x * side;
-    let z = SCREEN_UP.z * fwd + SCREEN_RIGHT.z * side;
-    const len = Math.hypot(x, z);
-    if (len > 0) {
-      x /= len;
-      z /= len;
-    }
-    const sprint = this.down.has('ShiftLeft') || this.down.has('ShiftRight');
-    if (sprint && len > 0) this.crouch = false;
-    return { move: { x, z }, sprint, crouch: this.crouch };
+    const forward = Number(this.down('KeyW')) - Number(this.down('KeyS'));
+    const right = Number(this.down('KeyD')) - Number(this.down('KeyA'));
+    const c = Math.cos(this.rig.yaw),
+      s = Math.sin(this.rig.yaw);
+    return {
+      move: { x: c * forward - s * right, z: s * forward + c * right },
+      sprint: this.down('ShiftLeft') || this.down('ShiftRight'),
+      crouch: this.stance === 'crouch',
+      prone: this.stance === 'prone',
+      aiming: this.right,
+      yaw: this.rig.yaw,
+      pitch: this.rig.pitch,
+    };
   }
 }

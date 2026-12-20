@@ -1,4 +1,28 @@
-import type { DeviceType, ItemKind, NetworkZoneId, Vec2 } from '../../shared/events';
+/**
+ * Author in world metres. tiles = outdoor grid, P = spawn. Each building overlays
+ * its rectangle with equally sized ASCII floors (spaces on upper floors are air).
+ * Floor 0 shares the outdoor grid. Floor n starts at n * STOREY metres. Room
+ * labels, devices, waypoints and link endpoints are absolute, usually tile centres.
+ * Omitted floor means 0. Each link is reversible except a drop. Climbing back
+ * down a climb is a drop. Mark the upper landing of stairs/ladders with ^.
+ * A window W is solid to movement, crossed by a window link between its two sides.
+ * A run of v tiles needs no link unless it also changes elevation.
+ */
+import type { BuildingSnapshot, DeviceType, ItemKind, NetworkZoneId, Vec2 } from '../../shared/events';
+
+export interface Point extends Vec2 {
+  floor?: number;
+}
+export interface Link {
+  kind: 'stairs' | 'ladder' | 'climb' | 'drop' | 'window' | 'drain';
+  from: Point;
+  to: Point;
+}
+export const STOREY = 3.2;
+export const floorOf = (p: Point) => p.floor ?? 0;
+export const elevation = (p: Point) => floorOf(p) * STOREY;
+export const sameFloor = (a: Point, b: Point) => floorOf(a) === floorOf(b);
+export const centre = (x: number, z: number, floor = 0): Point => ({ x: x + 0.5, z: z + 0.5, floor });
 
 /** Axis-aligned rectangle on the ground plane, in tiles/metres. */
 export interface Rect {
@@ -15,7 +39,7 @@ export interface InteriorDefinition extends Rect {
   wallHeight: number;
 }
 
-/** A room inside a building. Used for wall cutaway, phone map labels and AI search areas. */
+/** A room inside a building. Used for phone map labels and AI search areas. */
 export interface RoomDefinition extends Rect {
   id: string;
   name: string;
@@ -25,7 +49,7 @@ export interface RoomDefinition extends Rect {
 export interface ItemPickup {
   id: string;
   kind: ItemKind;
-  position: Vec2;
+  position: Point;
   /** Rounds / charges granted. Defaults to 1. */
   amount?: number;
 }
@@ -34,7 +58,7 @@ interface DeviceBase {
   id: string;
   type: DeviceType;
   name: string;
-  position: Vec2;
+  position: Point;
   networkZone: NetworkZoneId;
 }
 
@@ -83,7 +107,7 @@ export interface DoorDevice extends DeviceBase {
 
 export type DeviceDefinition = LightDevice | CameraDevice | TerminalDevice | DoorDevice;
 
-export interface PatrolPoint {
+export interface PatrolPoint extends Point {
   x: number;
   z: number;
   /** Seconds to wait here. */
@@ -96,7 +120,7 @@ export interface GuardDefinition {
   id: string;
   type: 'standard' | 'specialist' | 'heavy' | 'commander';
   name: string;
-  spawn: Vec2;
+  spawn: Point;
   route: PatrolPoint[];
   /** Loop back to start (true) or ping-pong (false). */
   loop: boolean;
@@ -110,7 +134,10 @@ export interface LevelDefinition {
   objective: string;
   /** ASCII map, one string per row (z), one char per tile (x). See legend.ts. */
   tiles: string[];
-  /** Buildings (roof + wall height). */
+  buildings?: BuildingSnapshot[];
+  links?: Link[];
+  extraction?: Point;
+  /** Legacy Annex rectangles and ground labels. */
   interiors: InteriorDefinition[];
   /** Rooms inside buildings (floor rectangles, walls excluded). */
   rooms: RoomDefinition[];

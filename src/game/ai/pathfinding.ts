@@ -1,4 +1,4 @@
-import type { Vec2 } from '../../shared/events';
+import { floorOf, sameFloor, type Point as Vec2 } from '../level/types';
 import type { World } from '../sim/world';
 import { distance } from '../stealth/perception';
 
@@ -6,12 +6,13 @@ export const guardRadius = 0.26;
 
 /** Sweep a square around the segment. Conservative at corners, including exact diagonals. */
 export function clearPath(world: World, a: Vec2, b: Vec2) {
+  if (!sameFloor(a,b)) return false;
   const r = guardRadius;
   const dx = b.x - a.x, dz = b.z - a.z;
   const maxX = Math.floor(Math.max(a.x, b.x) + r), maxZ = Math.floor(Math.max(a.z, b.z) + r);
   for (let z = Math.floor(Math.min(a.z, b.z) - r); z <= maxZ; z++) {
     for (let x = Math.floor(Math.min(a.x, b.x) - r); x <= maxX; x++) {
-      if (world.tile(x, z).walkable) continue;
+      if (world.isWalkable({x,z,floor:floorOf(a)})) continue;
       const x1 = dx ? (x - r - a.x) / dx : -Infinity;
       const x2 = dx ? (x + 1 + r - a.x) / dx : Infinity;
       const z1 = dz ? (z - r - a.z) / dz : -Infinity;
@@ -39,7 +40,8 @@ export class Pathfinder {
   }
 
   find(world: World, from: Vec2, to: Vec2): Vec2[] | null {
-    if (!world.isWalkable(to)) return null;
+    const floor = floorOf(from);
+    if (!sameFloor(from,to) || !world.isWalkable(to)) return null;
     if (clearPath(world, from, to)) return [{ ...to }];
     const { width, costs, scores, parent, closed, open } = this;
     const tx = Math.floor(to.x), tz = Math.floor(to.z);
@@ -59,7 +61,7 @@ export class Pathfinder {
       if (current === goal) {
         const reverse: Vec2[] = [];
         for (let i = goal; ; i = parent[i]) {
-          reverse.push({ x: i % width + 0.5, z: Math.floor(i / width) + 0.5 });
+          reverse.push({ floor, x: i % width + 0.5, z: Math.floor(i / width) + 0.5 });
           if (i === start) break;
         }
         // Impacts can land flush against a wall. Approach the tile centre in that case.
@@ -81,8 +83,8 @@ export class Pathfinder {
         for (let dx = -1; dx <= 1; dx++) {
           const nx = x + dx, nz = z + dz;
           const next = nz * width + nx;
-          if (closed[next] || !world.tile(nx, nz).walkable) continue;
-          if (dx && dz && (!world.tile(nx, z).walkable || !world.tile(x, nz).walkable)) continue;
+          if (closed[next] || !world.isWalkable({x:nx,z:nz,floor})) continue;
+          if (dx && dz && (!world.isWalkable({x:nx,z,floor}) || !world.isWalkable({x,z:nz,floor}))) continue;
           const cost = costs[current] + (dx && dz ? Math.SQRT2 : 1);
           if (cost >= costs[next]) continue;
           if (costs[next] === Infinity) open.push(next);

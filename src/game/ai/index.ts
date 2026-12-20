@@ -1,4 +1,4 @@
-import type { Vec2 } from '../../shared/events';
+import { sameFloor, type Point as Vec2 } from '../level/types';
 import type { GuardDefinition, LevelDefinition } from '../level/types';
 import type { GuardMood, GuardState, GuardStimulus, GuardSystem, SimContext } from '../sim/types';
 import { behavior as b, vision } from '../stealth/config';
@@ -63,7 +63,7 @@ class Guard {
     const g = this.state;
     if (this.fallsAt || g.mood === 'down' || g.mood === 'alert') return;
     this.change(ctx, 'investigate', text);
-    Object.assign(this.goal, point);
+    this.goal = { ...point };
     this.strong = strong;
     this.until = 0;
   }
@@ -93,6 +93,7 @@ class Guard {
     if (!this.fallsAt) return false;
     if (ctx.time >= this.fallsAt) {
       this.change(ctx, 'down');
+      g.tagged = false;
       this.until = this.fallsAt + 90;
       this.fallsAt = 0;
       g.flashlightOn = false;
@@ -111,7 +112,7 @@ class Guard {
 
   private notice(ctx: SimContext, point: Vec2, text?: string) {
     this.change(ctx, 'suspicious', text);
-    Object.assign(this.goal, point);
+    this.goal = { ...point };
     this.until = ctx.time + b.quiet;
   }
 
@@ -125,7 +126,7 @@ class Guard {
     for (let i = 0; i < 8; i++) {
       const a = this.state.facing + i * Math.PI * 0.75;
       for (let r = b.radius; r >= 1; r--) {
-        const p = { x: origin.x + r * Math.cos(a), z: origin.z + r * Math.sin(a) };
+        const p = { floor: origin.floor, x: origin.x + r * Math.cos(a), z: origin.z + r * Math.sin(a) };
         if (!clearPath(ctx.world, origin, p)) continue;
         (ctx.world.roomAt(p) === room ? local : other).push(p);
         break;
@@ -161,7 +162,7 @@ class Guard {
     }
     if (g.mood === 'alert') {
       if (sight.visible) {
-        Object.assign(this.goal, ctx.player.position);
+        this.goal = { ...ctx.player.position };
         this.until = ctx.time + b.lose;
       }
       return;
@@ -211,7 +212,7 @@ class Guard {
   private move(ctx: SimContext, dt: number, target: Vec2, speed: number): 'arrived' | 'moving' | 'blocked' {
     const g = this.state;
     if (ctx.time < this.blockedUntil) return 'moving';
-    if (distance(g.position, target) < 0.001) return 'arrived';
+    if (sameFloor(g.position,target) && distance(g.position, target) < 0.001) return 'arrived';
     if (!this.path.length || !this.destination || distance(this.destination, target) > 0.35) {
       const path = this.paths.find(ctx.world, g.position, target);
       if (!path) {
@@ -300,7 +301,7 @@ class Guard {
         else if (this.move(ctx, dt, this.checks[0], b.investigate) !== 'moving') this.checks.shift();
         return;
       case 'alert':
-        if (distance(g.position, ctx.player.position) <= b.catch && ctx.world.hasLineOfSight(g.position, ctx.player.position)) {
+        if (sameFloor(g.position,ctx.player.position) && distance(g.position, ctx.player.position) <= b.catch && ctx.world.hasLineOfSight(g.position, ctx.player.position)) {
           ctx.failMission('Caught by ' + this.def.name);
         } else if (ctx.time >= this.until) this.search(ctx);
         else if (this.move(ctx, dt, this.goal, b.run) === 'arrived') g.facing += dt;

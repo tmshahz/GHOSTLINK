@@ -24,3 +24,4 @@ Append-only. Add lines with `npm run log -- <agent> <task> "<message>"`. Newest 
 | 2026-12-20 20:19 | claude | 009 | card ready for Codex: guards across floors, full kit, mission |
 | 2026-12-20 20:19 | claude | 010 | card ready for Grok: close-up characters and props |
 | 2026-12-20 20:19 | claude | 011 | card ready: phone v2 (Claude) |
+| 2026-12-20 20:20 | codex | 007 | started on codex/007-009-estate |
