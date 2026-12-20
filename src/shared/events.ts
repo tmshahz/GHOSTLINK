@@ -144,6 +144,8 @@ export interface CompanionSnapshot {
     objectives?: Objective[];
     /** Final tally, only after extraction or failure. */
     stats?: { kills: number; knockouts: number; alarms: number; timesSpotted: number; itemsUsed: number };
+    /** Why it ended, e.g. "Caught by Dispatch detail". Only after failure (and success if the game says). */
+    reason?: string;
   };
   player: {
     position: Vec2;

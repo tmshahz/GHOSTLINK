@@ -71,3 +71,43 @@ export function IntelPanel({ state, intel }: { state: CompanionSnapshot; intel: 
     </div>
   );
 }
+
+/** End of mission: the laptop shows the same debrief. Sits over the bottom of the screen so the map stays readable. */
+export function MissionEnd({ state }: { state: CompanionSnapshot }) {
+  const m = state.mission;
+  const won = m.status === 'complete';
+  const required = (m.objectives ?? []).filter((o) => !o.optional);
+  const done = required.filter((o) => o.done).length;
+  const st = m.stats;
+  const cells: [string, number][] = st
+    ? [
+        ['Spotted', st.timesSpotted],
+        ['Alarms', st.alarms],
+        ['Knockouts', st.knockouts],
+        ['Kills', st.kills],
+        ['Items used', st.itemsUsed],
+      ]
+    : [];
+  return (
+    <section className={`mission-end ${won ? 'complete' : 'failed'}`} role="status">
+      <div className="mission-end-title">{won ? 'MISSION COMPLETE' : 'OPERATION COMPROMISED'}</div>
+      <div className="mission-end-sub">{m.reason ?? (won ? 'Extracted' : 'Mission failed')}</div>
+      <div className="mission-end-meta">
+        {formatMissionTime(state.time)}
+        {required.length > 0 && ` · ${done} of ${required.length} objectives`}
+      </div>
+      {cells.length > 0 && (
+        <div className="mission-end-stats">
+          {cells.map(([k, v]) => (
+            <span key={k}>
+              <b>{v}</b>
+              {k}
+            </span>
+          ))}
+        </div>
+      )}
+      <div className="mission-end-hint">Press R on the laptop to play again. The phone stays linked.</div>
+    </section>
+  );
+}
+

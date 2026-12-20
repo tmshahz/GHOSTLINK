@@ -8,7 +8,7 @@
 
 All five tasks are **done, stayed in their lanes, and work together**. The real game and the real phone now play Level 1 over the relay: the map with floors, live camera feeds with tagging, building breach, the quick camera hack and phone-fired C4 all work end to end. Merged together they pass typecheck, **156 tests** in 20 files and the production build. The only merge conflicts were in `agents/LOG.md`, and I resolved those.
 
-The playtest turned up one phone bug, which I fixed on the review branch, and one visible model bug for Grok (the operative's waist, below). Neither blocks the merge. **Ready to go to `main` on the owner's OK.**
+The playtest turned up one phone bug, which I fixed on the review branch, and one visible model bug for Grok (the operative's waist, below). In a second pass the owner asked me to fix the other lanes' issues myself too, merge and push; that pass is at the end. **Merged to `main` and pushed with the owner's OK.**
 
 | Task | Agent | Time taken (log) | Result | In lane? |
 |---|---|---|---|---|
@@ -52,9 +52,25 @@ All of it is in the Claude lane (`src/phone/**`, `src/shared/**`).
 6. **The relay envelope test is now a budget, not a limit.** The relay takes 1 MiB since 011, and Codex's estate test still holds the MAP under 64 KiB. Keep it: it keeps the phone's first load fast.
 7. Minor: the phone's OPERATION COMPROMISED banner sits over the map header. The phone doesn't show the game's debrief stats yet (`mission.stats` arrives, and nothing reads it).
 
+## Second pass: fixes across lanes (owner's request)
+
+The owner asked me to fix Codex's and Grok's issues directly rather than send them back, then merge and push. Lane owners: these are the edits I made in your files.
+
+- **Operative waist gap fixed** (`render/models/character.ts`). The hip boxes stopped 7.5 cm above the hip joint and the torso started 3 cm below the spine joint, which sits 25 cm higher: 14.5 cm of nothing on every character except the colonel (his coat covered it). A waist block on the hips now overlaps a deeper abdomen. New test in `models.test.ts`: every character in idle, walk, run, crouch and aim must be solid along hips to spine. It fails on the old model and passes now.
+- **Place names for cameras, lamps and doors** (`level/estate.ts`). The yard cameras were "Yard 113 / 154"; now "Seawall, centre gate", "Main drive, foot", "Forecourt, east"… from the sketch in `docs/estate-design.md`. Building cameras read "Main house · front door"; the three "Main house perimeter" cameras are "southwest corner", "northeast corner" and "rear garden". Yard lamps are "Drive lamp 1–8" (from the water up), "Forecourt lamp, west" and so on. The two "Main house terrace" doors say which level. Ids are unchanged, and all 68 camera and 51 light names are unique.
+- **A stray P no longer kicks the real phone** (`ui/overlay.ts`). With a phone linked, P only shows "PHONE LINKED · P AGAIN TO MOVE IT HERE"; a second P within 2.5 s opens the laptop's phone on purpose. The kicked phone now offers "Take the link back", so nobody has to retype a code.
+- **Why the mission ended reaches the phone** (`sim/simulation.ts` and an optional `mission.reason` in the contract). The phone's end card shows the reason ("Caught by Drive patrol"), time, required objectives done, and the debrief stats, at the bottom of the screen instead of over the map header.
+- **Phone camera list by place.** The exterior group splits into Grounds, then "Around the main house / warehouse / pump house", with the building name dropped from each row there.
+
+Checked in the browser on the merged build: camera list, the end card from a real failure, single and double P with the take-back, the training house (`?level=test`), clean consoles. 158 tests, typecheck and build pass.
+
+**Why the owner saw an old game.** The main `GhostLink` folder was checked out on `grok/010-models`, and port 5173 was held by a dev server started at 04:49 from the old `GhostLink-grok-004` worktree. After the merge the main folder is on `main`. Close that old server so `npm run dev` gets port 5173.
+
+**Still open:** a real phone (the biggest unknown); `'terminal'` and `accessPoint` still in the contract for the Annex fixture; tag boxes hide when feed frames come in more than 2.2 s apart.
+
 ## Follow-ups (candidates for the next cards)
 
-- **Grok:** close the operative's waist gap (idle and walk poses), and check the other characters in the same poses.
-- **Codex** (small, when the quota allows): place names for cameras, unique per building; remove terminals and `accessPoint` from the Annex training fixture, so the contract can drop them.
-- **Claude:** after the owner's real-phone playtest, group the exterior cameras, show the debrief stats on the phone, fix the end banner, and remove `'terminal'` and `accessPoint` from the contract once Codex's change lands.
+- **Grok:** nothing urgent. The waist is fixed and tested; check new characters against the waist test.
+- **Codex** (small, when the quota allows): remove terminals and `accessPoint` from the Annex training fixture, so the contract can drop them.
+- **Claude:** real-phone fixes from the owner's playtest; drop `'terminal'` and `accessPoint` from the contract after Codex's change.
 - **Owner:** play the full run from Codex's 009 owner note with a real phone on the same Wi-Fi, and fill in `agents/templates/playtest.md`.

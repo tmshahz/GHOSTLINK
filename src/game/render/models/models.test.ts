@@ -47,6 +47,46 @@ describe('character kit', () => {
     rig.dispose();
   });
 
+  it('leaves no see-through gap at the waist, standing, walking, crouched or aiming', () => {
+    // The body's centre line from just above the hip joint to the spine joint must lie inside
+    // some torso or hip box. A gap here showed the ground through the operative at idle.
+    const isTorsoMesh = (m: THREE.Mesh, j: Record<string, THREE.Object3D>) => {
+      let o: THREE.Object3D | null = m.parent;
+      while (o) {
+        if (o === j.head || o === j.armL || o === j.armR || o === j.legL || o === j.legR) return false;
+        if (o === j.hips || o === j.spine) return true;
+        o = o.parent;
+      }
+      return false;
+    };
+    const local = new THREE.Vector3();
+    for (const kind of CHARACTER_KINDS) {
+      for (const name of ['idle', 'walk', 'run', 'crouch-idle', 'aim-pistol'] as const) {
+        const rig = createCharacter(kind);
+        for (let i = 1; i <= 90; i++) rig.pose(name, i / 60, name === 'walk' ? 1.4 : name === 'run' ? 4 : 0);
+        rig.root.updateMatrixWorld(true);
+        const j = rig.joints as unknown as Record<string, THREE.Object3D>;
+        const boxes: THREE.Mesh[] = [];
+        rig.root.traverse((o) => {
+          if (o instanceof THREE.Mesh && o.geometry.type === 'BoxGeometry' && isTorsoMesh(o, j)) boxes.push(o);
+        });
+        const from = j.hips.getWorldPosition(new THREE.Vector3());
+        const to = j.spine.getWorldPosition(new THREE.Vector3());
+        const holes: number[] = [];
+        for (let s = 0; s <= 20; s++) {
+          const p = from.clone().lerp(to, s / 20);
+          const inside = boxes.some((b) => {
+            b.worldToLocal(local.copy(p));
+            return Math.abs(local.x) <= 0.5 && Math.abs(local.y) <= 0.5 && Math.abs(local.z) <= 0.5;
+          });
+          if (!inside) holes.push(s / 20);
+        }
+        expect(holes, `${kind} ${name}: gap along hips→spine at`).toEqual([]);
+        rig.dispose();
+      }
+    }
+  });
+
   it('dispose frees owned resources and does not throw twice', () => {
     const rig = createCharacter('guard');
     rig.hold('pistol');

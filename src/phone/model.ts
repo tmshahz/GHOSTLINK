@@ -222,6 +222,43 @@ export interface CameraFloorGroup {
   floor: FloorIndex | null;
   title: string;
   cameras: DeviceSnapshot[];
+  /** Outdoor cameras next to this building (exterior network only). */
+  near?: BuildingSnapshot | null;
+}
+
+/** Outdoor cameras within this many metres of a building's walls are listed "around" it. */
+const AROUND_M = 8;
+
+function buildingNear(map: MapSnapshot, p: { x: number; z: number }): BuildingSnapshot | null {
+  let best: BuildingSnapshot | null = null;
+  let bestD = AROUND_M;
+  for (const b of map.buildings ?? []) {
+    const dx = Math.max(b.x - p.x, 0, p.x - (b.x + b.w));
+    const dz = Math.max(b.z - p.z, 0, p.z - (b.z + b.h));
+    const d = Math.hypot(dx, dz);
+    if (d <= bestD) {
+      best = b;
+      bestD = d;
+    }
+  }
+  return best;
+}
+
+function lowerFirst(s: string): string {
+  return s.charAt(0).toLowerCase() + s.slice(1);
+}
+
+/** A camera's name in a list that already says which building it is around or in. */
+export function cameraListName(c: DeviceSnapshot, under: BuildingSnapshot | null | undefined): string {
+  if (!under) return c.name;
+  for (const sep of [' · ', ' - ', ' ']) {
+    const prefix = under.name + sep;
+    if (c.name.startsWith(prefix) && c.name.length > prefix.length) {
+      const rest = c.name.slice(prefix.length);
+      return rest.charAt(0).toUpperCase() + rest.slice(1);
+    }
+  }
+  return c.name;
 }
 
 export interface CameraGroup {
@@ -254,18 +291,32 @@ export function cameraGroups(map: MapSnapshot, s: CompanionSnapshot): CameraGrou
     for (const c of list) {
       const inside = Boolean(c.building);
       const floor = inside ? (c.floor ?? 0) : null;
-      const key = floor === null ? 'out' : String(floor);
+      // Outdoors on the exterior network: split the grounds from the walls of each building.
+      const near = floor === null && zone === EXTERIOR ? buildingNear(map, c.position) : null;
+      const key = floor === null ? `out:${near?.id ?? ''}` : String(floor);
       if (!byFloor.has(key)) {
         const b = buildingById(map, c.building ?? null);
         byFloor.set(key, {
           floor,
-          title: floor === null ? (zone === EXTERIOR ? 'Grounds' : 'Outside') : floorName(b, floor),
+          title:
+            floor !== null
+              ? floorName(b, floor)
+              : near
+                ? `Around the ${lowerFirst(near.name)}`
+                : zone === EXTERIOR
+                  ? 'Grounds'
+                  : 'Outside',
           cameras: [],
+          near: near ?? (floor === null ? null : b),
         });
       }
       byFloor.get(key)!.cameras.push(c);
     }
-    const floors = [...byFloor.values()].sort((a, b) => (b.floor ?? 99) - (a.floor ?? 99));
+    // Upper floors first; outdoors last inside a building, and the open grounds before the
+    // ring of cameras around each building (in map order) on the exterior network.
+    const order = (f: CameraFloorGroup) =>
+      f.floor !== null ? -f.floor : f.near ? 100 + (map.buildings ?? []).findIndex((b) => b.id === f.near!.id) : zone === EXTERIOR ? 50 : 99;
+    const floors = [...byFloor.values()].sort((a, b) => order(a) - order(b));
     return { zone, title: networkName(map, zone), owned: isOwned(s, zone), building, floors, total: list.length };
   });
 }

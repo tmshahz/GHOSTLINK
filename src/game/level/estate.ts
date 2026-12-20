@@ -159,43 +159,46 @@ for (const [x, z] of [
 ])
   land.put(x, z, 'C', 3, 2);
 
-for (const [x, z] of [
-  [114, 161],
-  [127, 151],
-  [114, 137],
-  [126, 120],
-  [114, 104],
-  [126, 84],
-  [114, 65],
-  [126, 54],
-  [51, 132],
-  [190, 132],
-  [79, 137],
-  [159, 137],
-  [47, 63],
-  [81, 66],
-  [157, 63],
-  [193, 66],
-  [118, 9],
-  [77, 104],
-  [162, 105],
-])
-  lamp('Pole ' + x + ' / ' + z, at(x, z));
-for (const [x, z, a] of [
-  [113, 154, south],
-  [127, 147, north],
-  [114, 123, north],
-  [126, 97, south],
-  [113, 77, east],
-  [129, 63, west],
-  [77, 138, west],
-  [161, 138, east],
-  [76, 64, east],
-  [163, 63, west],
-  [53, 151, north],
-  [186, 151, north],
-])
-  camera('Yard ' + x + ' / ' + z, at(x, z), a);
+// Yard lamps, named by place (the phone lists them by name). The drive lamps run from the
+// water up to the house, the line the design calls "follow the lights".
+for (const [x, z, name] of [
+  [114, 161, 'Drive lamp 1'],
+  [127, 151, 'Drive lamp 2'],
+  [114, 137, 'Drive lamp 3'],
+  [126, 120, 'Drive lamp 4'],
+  [114, 104, 'Drive lamp 5'],
+  [126, 84, 'Drive lamp 6'],
+  [114, 65, 'Drive lamp 7'],
+  [126, 54, 'Drive lamp 8'],
+  [51, 132, 'Freight road lamp, far west'],
+  [190, 132, 'Freight road lamp, far east'],
+  [79, 137, 'Freight road lamp, west'],
+  [159, 137, 'Freight road lamp, east'],
+  [47, 63, 'Forecourt lamp, far west'],
+  [81, 66, 'Forecourt lamp, west'],
+  [157, 63, 'Forecourt lamp, east'],
+  [193, 66, 'Forecourt lamp, far east'],
+  [118, 9, 'Rear service road lamp'],
+  [77, 104, 'Warehouse yard lamp'],
+  [162, 105, 'Pump house yard lamp'],
+] as const)
+  lamp(name, at(x, z));
+// Yard cameras, named by place (see the sketch in docs/estate-design.md).
+for (const [x, z, a, name] of [
+  [113, 154, south, 'Seawall, centre gate'],
+  [127, 147, north, 'Main drive, foot'],
+  [114, 123, north, 'Main drive, south'],
+  [126, 97, south, 'Main drive, north'],
+  [113, 77, east, 'Drive hedges'],
+  [129, 63, west, 'Forecourt, centre'],
+  [77, 138, west, 'Freight road, west'],
+  [161, 138, east, 'Freight road, east'],
+  [76, 64, east, 'Forecourt, west'],
+  [163, 63, west, 'Forecourt, east'],
+  [53, 151, north, 'Seawall, west gate'],
+  [186, 151, north, 'Seawall, east gate'],
+] as const)
+  camera(name, at(x, z), a);
 patrol('Jetty west', [at(118, 165), at(106, 162)]);
 patrol('Jetty east', [at(123, 158), at(136, 158)]);
 patrol('Seawall', [at(104, 147), at(137, 147)]);
@@ -225,7 +228,8 @@ function building(id: string, name: string, x: number, z: number, w: number, h: 
     devices.push({
       type: 'door',
       id: id + '-' + f + '-' + label,
-      name: name + ' ' + label,
+      // Upper floors repeat labels (a terrace door per storey): say which one.
+      name: name + ' ' + label + (f > 0 ? ', level ' + (f + 1) : ''),
       networkZone: id,
       position: pos(u, v, f),
       locked,
@@ -337,20 +341,20 @@ function building(id: string, name: string, x: number, z: number, w: number, h: 
   }
   for (const floor of floors) floor.tiles = plan.get(floor.index)!.rows();
   for (const [u, v, a, label] of [
-    [mid - 3, h + 1, south, 'Entry'],
-    [w + 1, h - 12, east, 'Loading'],
-    [mid - 4, -2, north, 'Rear'],
-    [-2, 9, west, 'Window'],
-    [pipe + 2, h + 1, west, 'Pipe'],
+    [mid - 3, h + 1, south, 'front door'],
+    [w + 1, h - 12, east, 'loading door'],
+    [mid - 4, -2, north, 'rear wall'],
+    [-2, 9, west, 'west window'],
+    [pipe + 2, h + 1, west, 'drainpipe'],
   ] as const)
-    camera(name + ' ' + label, pos(u, v), a);
+    camera(name + ' · ' + label, pos(u, v), a);
   if (main)
-    for (const [u, v, a] of [
-      [-2, h - 6, south],
-      [w + 1, 6, north],
-      [mid + 4, -2, west],
-    ])
-      camera(name + ' perimeter', pos(u, v), a);
+    for (const [u, v, a, label] of [
+      [-2, h - 6, south, 'southwest corner'],
+      [w + 1, 6, north, 'northeast corner'],
+      [mid + 4, -2, west, 'rear garden'],
+    ] as const)
+      camera(name + ' · ' + label, pos(u, v), a);
 }
 building('house', 'Main house', 96, 12, 48, 36, {
   0: ['Reception stair', 'Security', 'Dining hall', 'Motor court'],

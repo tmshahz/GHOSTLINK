@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { CompanionSnapshot, DeviceSnapshot, MapSnapshot } from '../../shared/events';
 import { buzz } from '../haptics';
 import { DeviceIcon, IconChevron, IconClose, IconLock, IconMap } from '../icons';
-import { cameraGroups, cameraOnline, deviceStatus, formatMissionTime, guardLabel, placeLabel, reasonText, secondsLeft, watchableCameras } from '../model';
+import { cameraGroups, cameraListName, cameraOnline, deviceStatus, formatMissionTime, guardLabel, placeLabel, reasonText, secondsLeft, watchableCameras } from '../model';
 import type { GhostlinkState } from '../useGhostlink';
 
 export function CamerasScreen({
@@ -70,7 +70,7 @@ export function CamerasScreen({
             <div key={fl.title} className="cam-floor">
               {grp.floors.length > 1 || fl.floor !== null ? <div className="cam-floor-title">{fl.title}</div> : null}
               {fl.cameras.map((c) => (
-                <CamRow key={c.id} c={c} on={g.watching === c.id} onWatch={() => g.watch(g.watching === c.id ? null : c.id)} />
+                <CamRow key={c.id} c={c} name={cameraListName(c, fl.near)} on={g.watching === c.id} onWatch={() => g.watch(g.watching === c.id ? null : c.id)} />
               ))}
             </div>
           ))}
@@ -80,7 +80,7 @@ export function CamerasScreen({
   );
 }
 
-function CamRow({ c, on, onWatch }: { c: DeviceSnapshot; on: boolean; onWatch: () => void }) {
+function CamRow({ c, name, on, onWatch }: { c: DeviceSnapshot; name: string; on: boolean; onWatch: () => void }) {
   const can = c.actions.includes('watch');
   const online = cameraOnline(c);
   return (
@@ -88,7 +88,7 @@ function CamRow({ c, on, onWatch }: { c: DeviceSnapshot; on: boolean; onWatch: (
       <span className={`cam-ico ${online ? 'bad' : 'ghost'}`}>
         <DeviceIcon type="camera" />
       </span>
-      <span className="cam-name">{c.name}</span>
+      <span className="cam-name">{name}</span>
       <span className={`cam-state ${online ? '' : 'off'}`}>{on ? 'WATCHING' : deviceStatus(c).toUpperCase()}</span>
     </button>
   );

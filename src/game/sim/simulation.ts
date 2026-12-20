@@ -583,6 +583,7 @@ export class Simulation {
         status: this.mission.status,
         objective: this.operation?.stolen ? 'Return to the centre dock' : this.level.objective,
         ...(['failed', 'complete'].includes(this.mission.status) ? { stats: { ...this.stats } } : {}),
+        ...(this.mission.reason ? { reason: this.mission.reason } : {}),
         objectives: this.operation?.objectives() ?? [
           { id: 'primary', text: this.level.objective, optional: false, done: this.mission.status === 'complete' },
         ],

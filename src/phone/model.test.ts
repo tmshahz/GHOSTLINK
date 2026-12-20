@@ -5,6 +5,7 @@ import {
   buildingAt,
   buildingById,
   cameraGroups,
+  cameraListName,
   chargeKind,
   defaultFloor,
   floorName,
@@ -94,6 +95,30 @@ describe('phone model helpers', () => {
     expect(again[0]).toMatchObject({ zone: 'warehouse', owned: true });
     expect(again[1].zone).toBe('exterior');
     expect(watchableCameras(map, inside)[0].zone).toBe('warehouse');
+  });
+
+  it('splits outdoor cameras into the open grounds and the ring around each building', () => {
+    const { map, state } = world();
+    const ext = cameraGroups(map, state).find((g) => g.zone === 'exterior')!;
+    const titles = ext.floors.map((f) => f.title);
+    expect(titles[0]).toBe('Grounds');
+    for (const f of ext.floors.slice(1)) {
+      expect(f.title).toMatch(/^Around the /);
+      const b = f.near!;
+      for (const c of f.cameras) {
+        const dx = Math.max(b.x - c.position.x, 0, c.position.x - (b.x + b.w));
+        const dz = Math.max(b.z - c.position.z, 0, c.position.z - (b.z + b.h));
+        expect(Math.hypot(dx, dz)).toBeLessThanOrEqual(8);
+      }
+    }
+    expect(ext.floors.reduce((n, f) => n + f.cameras.length, 0)).toBe(ext.total);
+
+    const house = { ...map.buildings![0], name: 'Main house' };
+    const cam = (name: string): DeviceSnapshot => ({ ...state.devices.find((d) => d.type === 'camera')!, name });
+    expect(cameraListName(cam('Main house · front door'), house)).toBe('Front door');
+    expect(cameraListName(cam('Main house Entry'), house)).toBe('Entry');
+    expect(cameraListName(cam('Main house'), house)).toBe('Main house');
+    expect(cameraListName(cam('Seawall, west gate'), null)).toBe('Seawall, west gate');
   });
 
   it('says where things are', () => {

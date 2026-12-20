@@ -12,7 +12,7 @@ import { IconBreach, IconCams, IconComms, IconIntel, IconKit, IconMap } from './
 import { KitScreen } from './kit/KitScreen';
 import { MapScreen, type MapFocus } from './map/MapScreen';
 import { buildingById, reasonText } from './model';
-import { CommsPanel, IntelPanel } from './panels';
+import { CommsPanel, IntelPanel, MissionEnd } from './panels';
 import { Toasts, useToasts } from './ui';
 import { useGhostlink, type GhostlinkState } from './useGhostlink';
 
@@ -33,6 +33,11 @@ function params() {
 function readCode(): string | null {
   const c = params().get('code');
   return c && /^\d{4}$/.test(c) ? c : null;
+}
+
+/** Running inside the game's own desktop phone (P), not on a real phone. */
+function embedded(): boolean {
+  return params().get('embedded') === '1';
 }
 
 function isMock(): boolean {
@@ -61,8 +66,10 @@ export function App() {
 
 function RealApp() {
   const [code, setCode] = useState<string | null>(readCode);
+  // Bumped to reconnect with the same code (a fresh relay client), e.g. after a takeover.
+  const [attempt, setAttempt] = useState(0);
   if (!code) return <CodeEntry onCode={setCode} />;
-  return <Linked code={code} onReset={() => setCode(null)} />;
+  return <Linked key={`${code}:${attempt}`} code={code} onReset={() => setCode(null)} onRetry={() => setAttempt((a) => a + 1)} />;
 }
 
 function CodeEntry({ onCode }: { onCode: (c: string) => void }) {
@@ -96,12 +103,12 @@ function CodeEntry({ onCode }: { onCode: (c: string) => void }) {
   );
 }
 
-function Linked({ code, onReset }: { code: string; onReset: () => void }) {
+function Linked({ code, onReset, onRetry }: { code: string; onReset: () => void; onRetry: () => void }) {
   const g = useGhostlink(code);
-  return <Companion g={g} code={code} onReset={onReset} />;
+  return <Companion g={g} code={code} onReset={onReset} onRetry={onRetry} />;
 }
 
-export function Companion({ g, code, onReset }: { g: GhostlinkState; code: string; onReset: () => void }) {
+export function Companion({ g, code, onReset, onRetry }: { g: GhostlinkState; code: string; onReset: () => void; onRetry?: () => void }) {
   const s = g.state;
   const map = g.map;
   const [tab, setTab] = useState<Tab>('map');
@@ -174,6 +181,18 @@ export function Companion({ g, code, onReset }: { g: GhostlinkState; code: strin
       <main className="screen center">
         <div className="brand">GHOSTLINK</div>
         <p className="bad">{g.statusDetail ?? 'Link error'}</p>
+        {onRetry && /took over/i.test(g.statusDetail ?? '') && (
+          <>
+            <p className="dim">
+              {embedded()
+                ? 'Your phone has the link now. Press P to close this, or take the link back here.'
+                : "Probably the laptop's own phone (P). Close it there, then take the link back."}
+            </p>
+            <button className="btn primary" onClick={onRetry}>
+              Take the link back · {code}
+            </button>
+          </>
+        )}
         <button className="btn" onClick={onReset}>
           Enter a different code
         </button>
@@ -310,13 +329,8 @@ export function Companion({ g, code, onReset }: { g: GhostlinkState; code: strin
           {tab === 'comms' && <CommsPanel comms={g.comms} />}
           {tab === 'intel' && <IntelPanel state={s} intel={g.intel} />}
 
-          {s.mission.status !== 'active' && (
-            <div className={`mission-status ${s.mission.status}`}>
-              {s.mission.status === 'briefing' && 'Press Enter on the game screen to begin.'}
-              {s.mission.status === 'complete' && 'MISSION COMPLETE'}
-              {s.mission.status === 'failed' && 'OPERATION COMPROMISED'}
-            </div>
-          )}
+          {s.mission.status === 'briefing' && <div className="mission-status briefing">Press Enter on the game screen to begin.</div>}
+          {(s.mission.status === 'complete' || s.mission.status === 'failed') && <MissionEnd state={s} />}
         </div>
       )}
 

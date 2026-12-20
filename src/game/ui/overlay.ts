@@ -112,9 +112,18 @@ export class Overlay {
 
   private desktop = document.createElement('div');
   private closeLink?: () => void;
+  private takeoverUntil = 0;
 
   get fallbackVisible() {
     return !this.fallback.hidden;
+  }
+
+  /** Short message in the corner pill, then back to the link state. */
+  notice(text: string, ms = 2600) {
+    clearTimeout(this.pillTimer);
+    this.pill.textContent = text;
+    this.pill.hidden = false;
+    this.pillTimer = window.setTimeout(() => this.setStatus(this.status), ms);
   }
 
   async toggleFallback(alternate = false) {
@@ -128,6 +137,16 @@ export class Overlay {
       window.focus();
       return;
     }
+    // A real phone is linked: opening the desktop phone joins the room as the phone and the
+    // relay drops the real one. Ask for a second press so a stray P can't cost the player
+    // their phone mid-mission.
+    const now = performance.now();
+    if (this.status === 'linked' && now > this.takeoverUntil) {
+      this.takeoverUntil = now + 2500;
+      this.notice('PHONE LINKED · P AGAIN TO MOVE IT HERE');
+      return;
+    }
+    this.takeoverUntil = 0;
     document.exitPointerLock?.();
     this.fallback.hidden = false;
     this.fallbackFrame.hidden = !phone;

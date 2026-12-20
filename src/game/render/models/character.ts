@@ -263,8 +263,12 @@ function dressTorso(kind: CharacterKind, hips: THREE.Object3D, spine: THREE.Obje
   const b = look.bulk;
   hips.add(mesh(boxGeo(), look.pants, 0.22 * b, 0.16, 0.3 * b, 0, -0.04, 0));
   hips.add(mesh(boxGeo(), look.clothDark, 0.24 * b, 0.05, 0.32 * b, 0, 0.05, 0));
+  // Waist: fills the hips-to-spine span (the spine joint sits 0.25 above the hips), so no
+  // background shows between belt and jacket. It overlaps the abdomen below, which also
+  // reaches under its joint, so leaning (spine rotation) never opens a gap either.
+  hips.add(mesh(boxGeo(), look.cloth, 0.19 * b, 0.21, 0.28 * b, 0, 0.165, 0));
 
-  spine.add(mesh(boxGeo(), look.cloth, 0.2 * b, 0.22, 0.3 * b, 0, 0.08, 0));
+  spine.add(mesh(boxGeo(), look.cloth, 0.2 * b, 0.3, 0.3 * b, 0, 0.04, 0));
   spine.add(mesh(boxGeo(), look.cloth, 0.24 * b, 0.28, 0.36 * b, 0.01, 0.32, 0));
 
   if (kind === 'operative') {
