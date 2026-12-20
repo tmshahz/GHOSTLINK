@@ -6,7 +6,7 @@
  */
 import type { Vec2 } from '../../shared/events';
 import { LOCKED_DOOR, tileInfo, type TileInfo } from '../level/legend';
-import type { InteriorDefinition, LevelDefinition, RoomDefinition } from '../level/types';
+import { floorOf, sameFloor, STOREY, type Point, type LevelDefinition, type Link } from '../level/types';
 
 export interface LineOfSightOptions {
   /** True when the target is crouched: low cover (crates, desks) then blocks the line. */
@@ -16,56 +16,115 @@ export interface LineOfSightOptions {
 export class World {
   readonly width: number;
   readonly height: number;
-  private grid: TileInfo[];
-  /** Dynamic tile overrides (locked doors). Key = tz * width + tx. */
-  private overrides = new Map<number, TileInfo>();
+  private grids = new Map<number, TileInfo[]>();
+  readonly links: Link[] = [];
+  readonly searchPoints: Point[] = [];
+  readonly floors: number[];
+  revision = 0;
 
   constructor(readonly level: LevelDefinition) {
     this.height = level.tiles.length;
     this.width = Math.max(...level.tiles.map((r) => r.length));
-    this.grid = [];
-    for (let z = 0; z < this.height; z++) {
-      for (let x = 0; x < this.width; x++) this.grid.push(tileInfo(level.tiles[z][x] ?? ' '));
+    const paint = (rows: string[], f: number, x: number, z: number) => {
+      let grid = this.grids.get(f);
+      if (!grid) this.grids.set(f, (grid = []));
+      rows.forEach((row, dz) => {
+        for (let dx = 0; dx < row.length; dx++) grid![(z + dz) * this.width + x + dx] = tileInfo(row[dx]);
+      });
+    };
+    paint(level.tiles, 0, 0, 0);
+    for (const b of level.buildings ?? []) for (const f of b.floors) paint(f.tiles, f.index, b.x, b.z);
+    this.floors = [...this.grids.keys()];
+    for (const f of this.floors) {
+      this.grids.get(f)!.forEach((tile, i) => {
+        if (tile.char !== 'v') return;
+        for (const [dx, dz] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ]) {
+          const p = { x: (i % this.width) + 0.5 + dx, z: Math.floor(i / this.width) + 0.5 + dz, floor: f };
+          if (this.isWalkable(p)) this.searchPoints.push(p);
+        }
+      });
+    }
+    for (const link of level.links ?? []) {
+      if (link.kind === 'stairs' || link.kind === 'ladder') this.searchPoints.push(link.from, link.to);
+      if (link.kind === 'climb') this.searchPoints.push(link.to);
+      this.links.push(link);
+      if (link.kind !== 'drop')
+        this.links.push({
+          from: link.to,
+          to: link.from,
+          kind: link.kind === 'climb' ? 'drop' : link.kind,
+        });
     }
   }
 
-  tile(tx: number, tz: number): TileInfo {
+  tile(tx: number, tz: number, floor = 0): TileInfo {
     if (tx < 0 || tz < 0 || tx >= this.width || tz >= this.height) return tileInfo(' ');
-    const i = tz * this.width + tx;
-    return this.overrides.get(i) ?? this.grid[i];
+    return this.grids.get(floor)?.[tz * this.width + tx] ?? tileInfo(' ');
   }
 
-  /** Lock (wall) or unlock (walkable) the door on a 'D' tile. */
-  setDoorLocked(p: Vec2, locked: boolean): void {
+  setDoorLocked(p: Point, locked: boolean): void {
+    const grid = this.grids.get(floorOf(p))!;
     const i = Math.floor(p.z) * this.width + Math.floor(p.x);
-    if (locked) this.overrides.set(i, LOCKED_DOOR);
-    else this.overrides.delete(i);
+    const tile = locked ? LOCKED_DOOR : tileInfo('D');
+    if (grid[i] !== tile) this.revision++;
+    grid[i] = tile;
   }
 
-  tileAt(p: Vec2): TileInfo {
-    return this.tile(Math.floor(p.x), Math.floor(p.z));
+  collapseCages(target: Point) {
+    const grid = this.grids.get(floorOf(target));
+    if (!grid) return;
+    grid.forEach((tile, i) => {
+      if (
+        tile.char === 'G' &&
+        Math.hypot((i % this.width) + 0.5 - target.x, Math.floor(i / this.width) + 0.5 - target.z) < 10
+      )
+        grid[i] = tileInfo('.');
+    });
+    this.revision++;
   }
 
-  isWalkable(p: Vec2): boolean {
-    return this.tileAt(p).walkable;
+  tileAt(p: Point): TileInfo {
+    return this.tile(Math.floor(p.x), Math.floor(p.z), floorOf(p));
   }
 
-  interiorAt(p: Vec2): InteriorDefinition | null {
-    for (const r of this.level.interiors) {
+  isWalkable(p: Point, prone = false): boolean {
+    const tile = this.tileAt(p);
+    return tile.walkable && (prone || tile.char !== 'v');
+  }
+
+  interiorAt(p: Point) {
+    const buildings = this.level.buildings ?? this.level.interiors;
+    if (this.tileAt(p).char === ' ') return null;
+    for (const r of buildings) {
       if (p.x >= r.x && p.x < r.x + r.w && p.z >= r.z && p.z < r.z + r.h) return r;
     }
     return null;
   }
 
-  roomAt(p: Vec2): RoomDefinition | null {
-    for (const r of this.level.rooms) {
-      if (p.x >= r.x && p.x < r.x + r.w && p.z >= r.z && p.z < r.z + r.h) return r;
-    }
-    return null;
+  roomAt(p: Point) {
+    const b = this.interiorAt(p);
+    const rooms = b && 'floors' in b ? b.floors.find((f) => f.index === floorOf(p))?.rooms : this.level.rooms;
+    return rooms?.find((r) => p.x >= r.x && p.x < r.x + r.w && p.z >= r.z && p.z < r.z + r.h) ?? null;
   }
 
-  isIndoor(p: Vec2): boolean {
-    return this.interiorAt(p) !== null;
+  isIndoor(p: Point): boolean {
+    return this.interiorAt(p) !== null && !['=', 'D', 'v', 'W'].includes(this.tileAt(p).char);
+  }
+
+  /** The camera boom samples the same solids as movement, plus ceilings and duct roofs. */
+  cameraBlocked(x: number, y: number, z: number, floor: number) {
+    const h = y - floor * STOREY;
+    const p = { x, z, floor };
+    const tile = this.tileAt(p);
+    if (h < 0.1 && tile.char !== ' ') return true;
+    if (tile.char === 'v') return h > 0.68;
+    if (h > STOREY - 0.16 && this.isIndoor(p)) return true;
+    return tile.height > 0 && h <= tile.height + 0.1;
   }
 
   /** Find every spawn char in the map. */
@@ -81,20 +140,20 @@ export class World {
    * Move a circle (radius r) from `pos` by `delta`, sliding along blocked tiles.
    * Returns the new position. Axis-separated, sub-stepped so fast moves cannot tunnel.
    */
-  moveCircle(pos: Vec2, delta: Vec2, r: number): Vec2 {
+  moveCircle(pos: Point, delta: Vec2, r: number, prone = false): Point {
     const len = Math.hypot(delta.x, delta.z);
     const steps = Math.max(1, Math.ceil(len / 0.2));
-    let p = { x: pos.x, z: pos.z };
+    let p = { ...pos };
     for (let i = 0; i < steps; i++) {
-      p = this.resolve({ x: p.x + delta.x / steps, z: p.z }, r);
-      p = this.resolve({ x: p.x, z: p.z + delta.z / steps }, r);
+      p = this.resolve({ ...p, x: p.x + delta.x / steps, z: p.z }, r, prone);
+      p = this.resolve({ ...p, x: p.x, z: p.z + delta.z / steps }, r, prone);
     }
     return p;
   }
 
   /** Push a circle out of any blocked tiles it overlaps. */
-  private resolve(p: Vec2, r: number): Vec2 {
-    const out = { x: p.x, z: p.z };
+  private resolve(p: Point, r: number, prone: boolean): Point {
+    const out = { ...p };
     for (let pass = 0; pass < 2; pass++) {
       const x0 = Math.floor(out.x - r);
       const x1 = Math.floor(out.x + r);
@@ -102,7 +161,8 @@ export class World {
       const z1 = Math.floor(out.z + r);
       for (let tz = z0; tz <= z1; tz++) {
         for (let tx = x0; tx <= x1; tx++) {
-          if (this.tile(tx, tz).walkable) continue;
+          const tile = this.tile(tx, tz, floorOf(p));
+          if (tile.walkable && (prone || tile.char !== 'v')) continue;
           const cx = Math.max(tx, Math.min(out.x, tx + 1));
           const cz = Math.max(tz, Math.min(out.z, tz + 1));
           const dx = out.x - cx;
@@ -135,7 +195,19 @@ export class World {
    * Grid line of sight between two ground points (Amanatides & Woo traversal).
    * The tiles containing `from` and `to` themselves never block.
    */
-  hasLineOfSight(from: Vec2, to: Vec2, opts: LineOfSightOptions = {}): boolean {
+  hasLineOfSight(from: Point, to: Point, opts: LineOfSightOptions = {}): boolean {
+    if (!sameFloor(from, to)) {
+      // Adjacent floors only. Split the eye ray at the slab. It must pass
+      // through an open stairwell or through air beyond a terrace edge.
+      const [lo, hi] = floorOf(from) < floorOf(to) ? [from, to] : [to, from];
+      if (floorOf(hi) - floorOf(lo) !== 1) return false;
+      const mid = { x: (lo.x + hi.x) / 2, z: (lo.z + hi.z) / 2, floor: floorOf(hi) };
+      const upper = this.tileAt(mid).char;
+      const lower = { ...mid, floor: floorOf(lo) };
+      if (upper !== '^' && !(upper === ' ' && this.tileAt(hi).char === '=' && !this.isIndoor(lower))) return false;
+      return !this.tileAt(lower).blocksSight && this.hasLineOfSight(lo, lower, opts) && this.hasLineOfSight(mid, hi, opts);
+    }
+    if ((this.tileAt(from).char === 'v') !== (this.tileAt(to).char === 'v')) return false;
     let tx = Math.floor(from.x);
     let tz = Math.floor(from.z);
     const endX = Math.floor(to.x);
@@ -159,8 +231,8 @@ export class World {
         tz += stepZ;
       }
       if (tx === endX && tz === endZ) return true;
-      const t = this.tile(tx, tz);
-      if (t.blocksSight) return false;
+      const t = this.tile(tx, tz, floorOf(from));
+      if (t.blocksSight || (t.char === 'v' && this.tileAt(from).char !== 'v')) return false;
       if (opts.lowCoverBlocks && t.lowCover) return false;
     }
     return true;

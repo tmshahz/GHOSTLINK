@@ -1,3 +1,5 @@
+import { createProp } from './models';
+import { elevation } from '../level/types';
 /**
  * Item pickups lying in the level: small low-poly objects on a faint cyan ring,
  * bobbing so they read in the dark. Hidden once picked up.
@@ -21,6 +23,7 @@ function itemMesh(kind: ItemKind): THREE.Object3D {
       g.add(body, grip, tip);
       break;
     }
+    case 'pistol-ammo':
     case 'tranq-darts': {
       for (let i = 0; i < 3; i++) {
         const d = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.22, 5), emissive(PALETTE.ghost, 1.2));
@@ -39,6 +42,12 @@ function itemMesh(kind: ItemKind): THREE.Object3D {
       g.add(c, band);
       break;
     }
+    case 'pistol':
+    case 'binoculars':
+    case 'knuckles':
+    case 'c4':
+    case 'knife':
+      return createProp(`item-${kind}`, { width: 0.32, height: 0.16, depth: 0.18 });
     case 'emp': {
       const b = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.1, 0.18), dark);
       const core = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), emissive(PALETTE.ghost, 2.2));
@@ -65,7 +74,7 @@ export class ItemsView {
     });
     sim.pickups.forEach((p, index) => {
       const holder = new THREE.Group();
-      holder.position.set(p.def.position.x, 0, p.def.position.z);
+      holder.position.set(p.def.position.x, elevation(p.def.position), p.def.position.z);
       const ring = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9), ringMat);
       ring.rotation.x = -Math.PI / 2;
       ring.position.y = 0.02;

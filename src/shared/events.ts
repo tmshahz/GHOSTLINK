@@ -136,7 +136,13 @@ export interface Objective {
 export interface CompanionSnapshot {
   /** Mission time in seconds (scaled game time). */
   time: number;
-  mission: { status: MissionStatus; objective: string; objectives?: Objective[] };
+  mission: {
+    status: MissionStatus;
+    objective: string;
+    objectives?: Objective[];
+    /** Final tally, only after extraction or failure. */
+    stats?: { kills: number; knockouts: number; alarms: number; timesSpotted: number; itemsUsed: number };
+  };
   player: {
     position: Vec2;
     facing: number;

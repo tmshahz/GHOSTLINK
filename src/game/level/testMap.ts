@@ -1,0 +1,110 @@
+import { centre as at, type LevelDefinition } from './types';
+
+const tiles = Array.from({ length: 24 }, (_, z) => (z === 0 || z === 23 ? 'F'.repeat(28) : 'F' + ','.repeat(26) + 'F'));
+tiles[20] = 'F' + ','.repeat(12) + 'P' + ','.repeat(13) + 'F';
+const ground = [
+  '##############',
+  '#............#',
+  '#..CC........#',
+  '#............#',
+  'W...........S#',
+  '#...........S#',
+  '#............#',
+  '#.....kk.....#',
+  '#............#',
+  '###v##D#######',
+];
+const upper = [
+  '##############',
+  '#............#',
+  '#..........^.#',
+  '#....R.......#',
+  '#....R.......#',
+  '#............#',
+  '#............#',
+  '#######_######',
+  '==============',
+  '==============',
+];
+export const testMap: LevelDefinition = {
+  id: 'test',
+  name: 'Breakwater · Training house',
+  objective: 'Reach the balcony and test the camera network.',
+  tiles,
+  interiors: [],
+  rooms: [],
+  extraction: at(13, 20),
+  buildings: [
+    {
+      id: 'house',
+      name: 'Training house',
+      x: 7,
+      z: 4,
+      w: 14,
+      h: 10,
+      floors: [ground, upper].map((tiles, index) => ({
+        index,
+        tiles,
+        name: index ? 'Gallery' : 'Workshop',
+        rooms: [{ id: 'room' + index, name: index ? 'Gallery' : 'Workshop', x: 8, z: 5, w: 12, h: index ? 6 : 8 }],
+      })),
+    },
+  ],
+  links: [
+    { kind: 'window', from: at(6, 8), to: at(8, 8) },
+    { kind: 'stairs', from: at(18, 8), to: at(18, 6, 1) },
+    { kind: 'climb', from: at(17, 14), to: at(17, 13, 1) },
+  ],
+  ambient: { outdoor: 0.12, indoor: 0.045 },
+  startingZones: ['exterior'],
+  startingLoadout: [
+    { kind: 'tranq-pistol', amount: 6 },
+    { kind: 'binoculars', amount: 1 },
+  ],
+  items: [
+    { id: 'noise', kind: 'noise-maker', position: at(12, 16) },
+    { id: 'emp', kind: 'emp', position: at(14, 9) },
+  ],
+  guards: [0, 1].map((f) => ({
+    id: 'watch' + f,
+    type: 'standard',
+    name: 'Watch ' + (f + 1),
+    spawn: at(14, 9, f),
+    route: [
+      { ...at(17, 9, f), wait: 2 },
+      { ...at(9, 9, f), wait: 1 },
+    ],
+    loop: true,
+    networkZone: 'house',
+    equipment: [],
+  })),
+  devices: [
+    { id: 'door', type: 'door', name: 'South door', networkZone: 'house', position: at(13, 13), locked: true },
+    ...[at(13, 16), at(5, 8), at(9, 9), at(9, 9, 1), at(17, 5, 1)].map((position, i) => ({
+      id: 'cam' + i,
+      type: 'camera' as const,
+      name: ['Approach', 'Window', 'Workshop', 'Gallery', 'Stairs'][i],
+      position,
+      networkZone: i < 2 ? 'exterior' : 'house',
+      height: 2.5,
+      facing: [Math.PI / 2, 0, 0, 0, Math.PI / 2][i],
+      range: 15,
+      fov: 1.55,
+      sweep: 0.42,
+      sweepPeriod: 9,
+    })),
+    ...[at(15, 16), at(14, 8), at(14, 8, 1)].map((position, i) => ({
+      id: 'light' + i,
+      type: 'light' as const,
+      name: 'Strip ' + i,
+      networkZone: i ? 'house' : 'exterior',
+      position,
+      height: 2.8,
+      radius: 7,
+      intensity: 0.85,
+      color: i ? 0xbfeaff : 0xffcc88,
+      fixture: 'fluorescent' as const,
+      on: true,
+    })),
+  ],
+};

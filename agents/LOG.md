@@ -24,3 +24,9 @@ Append-only. Add lines with `npm run log -- <agent> <task> "<message>"`. Newest 
 | 2026-12-20 20:19 | claude | 009 | card ready for Codex: guards across floors, full kit, mission |
 | 2026-12-20 20:19 | claude | 010 | card ready for Grok: close-up characters and props |
 | 2026-12-20 20:19 | claude | 011 | card ready: phone v2 (Claude) |
+| 2026-12-20 20:20 | codex | 007 | started on codex/007-009-estate |
+| 2026-12-20 20:30 | codex | 007 | done — training house, v3 relay and feeds, 68 tests, typecheck and build passed |
+| 2026-12-20 20:31 | codex | 008 | started on codex/007-009-estate — design before greybox |
+| 2026-12-20 20:37 | codex | 008 | done — Estate default, 18 approaches, nine maps, 76 tests, typecheck and build passed |
+| 2026-12-20 20:37 | codex | 009 | started on codex/007-009-estate — guards, kit, mission |
+| 2026-12-20 20:56 | codex | 009 | done — guards, full kit, escort and extraction, 105 tests, typecheck, map export, build and local companion rehearsal passed |
