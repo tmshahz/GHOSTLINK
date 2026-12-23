@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FEED_HZ, SNAPSHOT_HZ, type HackResult } from '../../shared/events';
+import { FEED_HZ, REMOTE_HACK_COOLDOWN, REMOTE_HACK_SECONDS, SNAPSHOT_HZ, type HackResult } from '../../shared/events';
 import { RELAY_MAX_MESSAGE_BYTES } from '../../shared/relayProtocol';
 import { MockSession } from './session';
 import { latestState, ofType, run, runUntil, send } from './testUtil';
@@ -204,6 +204,69 @@ describe('MockSession (v3 mock game)', () => {
     expect(latestState(s.drain().concat(run(s, 0.2)))!.player.equipped).toBe('knuckles');
     send(s, { type: 'EQUIP_ITEM', kind: 'c4' });
     expect(latestState(run(s, 0.2))!.player.equipped).toBe('knuckles');
+  });
+
+  it('014 fields: health, score, pause, a hunt that calms down and a last known spot', () => {
+    const s = started();
+    let st = latestState(run(s, 0.2))!;
+    expect(st.player).toMatchObject({ health: 5, maxHealth: 5 });
+    expect(st).toMatchObject({ threat: { phase: 'clear' }, lastKnown: null, remoteHackReadyIn: 0 });
+    expect(st.player.inventory.find((i) => i.kind === 'smoke')?.count).toBe(3);
+
+    s.runMock('hit');
+    s.runMock('knockout');
+    s.runMock('spotted');
+    st = latestState(run(s, 0.2))!;
+    expect(st.player.health).toBe(4);
+    expect(st.mission.score).toBe(100);
+    expect(st.threat).toEqual({ phase: 'alert', remaining: 1 });
+    const lost = runUntil(s, (x) => x.threat?.phase === 'evasion', 20)!;
+    expect(lost.lastKnown).not.toBeNull();
+    expect(runUntil(s, (x) => x.threat?.phase === 'caution', 30)).not.toBeNull();
+    const calm = runUntil(s, (x) => x.threat?.phase === 'clear', 30)!;
+    expect(calm.lastKnown).toBeNull();
+  });
+
+  it('pausing freezes time, keeps snapshots coming and refuses requests', () => {
+    const s = started();
+    s.runMock('pause');
+    s.drain();
+    const t = s.time;
+    const events = run(s, 1);
+    expect(s.time).toBe(t);
+    expect(ofType(events, 'SESSION_STATE').length).toBe(SNAPSHOT_HZ);
+    expect(latestState(events)!.mission.paused).toBe(true);
+    const back = send(s, { type: 'REQUEST_DEVICE_ACTION', requestId: 'p1', deviceId: 'lt-dock', action: 'toggle' });
+    expect(ofType(back, 'ACTION_RESULT')[0]).toMatchObject({ accepted: false, reason: 'paused' });
+  });
+
+  it('remote hack: one camera at a time, back after 6 s, then a cooldown', () => {
+    const s = started();
+    const cam = (id: string) => latestState(run(s, 0.2))!.devices.find((d) => d.id === id)!;
+    const disable = (requestId: string, deviceId: string) => ofType(send(s, { type: 'REQUEST_DEVICE_ACTION', requestId, deviceId, action: 'disable' }), 'ACTION_RESULT')[0];
+    expect(cam('cam-dock').actions).toEqual(['watch', 'disable']);
+    expect(cam('cam-wh-hall').actions).toEqual([]);
+    expect(disable('d0', 'cam-wh-hall')).toMatchObject({ accepted: false, reason: 'no-access' });
+    expect(disable('d1', 'cam-dock')).toMatchObject({ accepted: true });
+    expect(cam('cam-dock')).toMatchObject({ actions: [], state: { mode: 'disabled' } });
+    expect(cam('cam-gate').actions).toEqual(['watch']);
+    expect(disable('d2', 'cam-gate')).toMatchObject({ accepted: false, reason: 'cooldown' });
+    run(s, REMOTE_HACK_SECONDS);
+    expect(cam('cam-dock').actions).toEqual(['watch']);
+    run(s, REMOTE_HACK_COOLDOWN);
+    expect(cam('cam-gate').actions).toEqual(['watch', 'disable']);
+  });
+
+  it('legacy: an older game sends none of the new fields or actions', () => {
+    const s = new MockSession({ legacy: true });
+    s.drain();
+    const st = latestState(run(s, 2))!;
+    expect(st).not.toHaveProperty('threat');
+    expect(st).not.toHaveProperty('lastKnown');
+    expect(st).not.toHaveProperty('remoteHackReadyIn');
+    expect(st.player).not.toHaveProperty('health');
+    expect(st.mission).not.toHaveProperty('score');
+    expect(st.devices.find((d) => d.id === 'cam-dock')!.actions).toEqual(['watch']);
   });
 
   it('runs the whole route to the data on its own (waits time out) and the uplink slows time', () => {

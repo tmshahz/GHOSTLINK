@@ -1,5 +1,6 @@
 /**
  * Fake Ghostlink link for UI work: phone.html?mock=1, no laptop required.
+ * Add &legacy=1 to play an older game that sends none of the 014 fields.
  * A MockSession plays a v3 game and its events go through the same reducer as the real link.
  */
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
@@ -10,6 +11,7 @@ import { MOCK_ACTIONS, MockSession } from './mock/session';
 import { buzz, useLinkApi, type GhostlinkState, type MockControls } from './useGhostlink';
 
 const TICK_MS = 50;
+const legacy = () => new URLSearchParams(location.search).get('legacy') === '1';
 
 export function useMockGhostlink(): GhostlinkState {
   const [data, dispatch] = useReducer((d: LinkData, e: GameToCompanionEvent | LocalAction) => reduceLink(d, e), EMPTY_LINK);
@@ -26,7 +28,7 @@ export function useMockGhostlink(): GhostlinkState {
   }, []);
 
   useEffect(() => {
-    const s = new MockSession({ renderFeed: paintFeed });
+    const s = new MockSession({ renderFeed: paintFeed, legacy: legacy() });
     sessionRef.current = s;
     dispatch({ type: 'LOCAL_RESET' });
     flush(s);

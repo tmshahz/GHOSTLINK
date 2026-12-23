@@ -22,10 +22,11 @@ import type {
   NetworkZoneId,
   Objective,
   Stance,
+  Threat,
   TrackedEnemy,
   Vec2,
 } from '../../shared/events';
-import { FEED_HZ, SNAPSHOT_HZ } from '../../shared/events';
+import { FEED_HZ, POINTS, REMOTE_HACK_COOLDOWN, REMOTE_HACK_SECONDS, SNAPSHOT_HZ } from '../../shared/events';
 import { guardLabel } from '../model';
 import { cameraSees, projectFigure, type FeedCamera, type TileLookup } from './feed';
 import { buildEstate, estateDevices, estateGuards, operativeRoute, type DeviceDef, type GuardDef, type RoutePoint } from './estate';
@@ -35,6 +36,9 @@ export const FEED_H = 180;
 const UPLINK_TIME_SCALE = 0.25;
 const HACK_DISABLE: Record<string, number> = { clean: 25, noisy: 15, partial: 8 };
 const STALE_SECONDS = 20;
+const MAX_HEALTH = 5;
+/** Seconds each phase of a hunt lasts in the mock: seen, then lost, then a wary search, then calm. */
+const HUNT = { alert: 5, evasion: 14, caution: 10 } as const;
 
 export interface FeedFigure {
   id: string;
@@ -63,6 +67,8 @@ export interface FeedView {
 }
 
 export interface MockSessionOptions {
+  /** Play an older game: none of the 014 fields or actions are sent. */
+  legacy?: boolean;
   renderFeed?: (view: FeedView) => string;
 }
 
@@ -104,8 +110,9 @@ const ITEM_NAMES: Record<ItemKind, string> = {
   smoke: 'Smoke grenade',
   medkit: 'Medkit',
 };
-const ITEM_ORDER: ItemKind[] = ['tranq-pistol', 'pistol', 'knife', 'knuckles', 'binoculars', 'noise-maker', 'emp', 'c4'];
+const ITEM_ORDER: ItemKind[] = ['tranq-pistol', 'pistol', 'knife', 'knuckles', 'binoculars', 'smoke', 'noise-maker', 'emp', 'c4'];
 const CHARGE_ACTION = { c4: 'detonate', 'noise-maker': 'activate', emp: 'trigger' } as const;
+const PAUSED = { accepted: false, reason: 'paused' } as const;
 const CHARGE_NAME = { c4: 'C4 charge', 'noise-maker': 'Noise-maker', emp: 'EMP charge' } as const;
 
 export const MOCK_ACTIONS: { id: string; label: string }[] = [
@@ -117,7 +124,14 @@ export const MOCK_ACTIONS: { id: string; label: string }[] = [
   { id: 'place-c4', label: 'Place C4 here' },
   { id: 'place-noise', label: 'Place noise-maker here' },
   { id: 'place-emp', label: 'Place EMP here' },
-  { id: 'alert', label: 'Raise alert 2' },
+  { id: 'spotted', label: 'Spotted: hunt, lose them, calm' },
+  { id: 'caution', label: 'Someone is suspicious' },
+  { id: 'hit', label: 'Take a hit' },
+  { id: 'heal', label: 'Pick up a medkit' },
+  { id: 'knockout', label: 'Knock a guard out (+100)' },
+  { id: 'pause', label: 'Pause / resume the game' },
+  { id: 'complete', label: 'End: mission complete' },
+  { id: 'fail', label: 'End: mission failed' },
 ];
 
 export class MockSession {
@@ -168,9 +182,18 @@ export class MockSession {
   private commsSeq = 0;
   private started = false;
   private seq = 0;
+  private legacy: boolean;
+  private health = MAX_HEALTH;
+  private score = 0;
+  private paused = false;
+  private hunt: { phase: Exclude<Threat['phase'], 'clear'>; until: number; total: number } | null = null;
+  private lastKnown: NonNullable<CompanionSnapshot['lastKnown']> | null = null;
+  /** The camera switched off from the phone: one at a time, then a wait. */
+  private remote: { cameraId: string; until: number } | null = null;
 
   constructor(opts: MockSessionOptions = {}) {
     this.renderFeed = opts.renderFeed ?? (() => 'data:image/gif;base64,R0lGODlhAQABAAAAACw=');
+    this.legacy = opts.legacy ?? false;
     const { map } = buildEstate();
     this.map = map;
     this.indexLayers();
@@ -192,7 +215,11 @@ export class MockSession {
       lastSeen: null,
       downAt: 0,
     }));
-    this.addItem('tranq-pistol', 8);
+    this.addItem('tranq-pistol', 12);
+    if (!this.legacy) {
+      this.addItem('pistol', 12);
+      this.addItem('smoke', 3);
+    }
     this.addItem('binoculars', 1);
     this.addItem('knuckles', 1);
     this.addItem('noise-maker', 2);
@@ -213,6 +240,15 @@ export class MockSession {
 
   step(dt: number): void {
     this.wall += dt;
+    if (this.paused) {
+      // The game holds still but keeps sending snapshots.
+      this.stateClock += dt;
+      if (this.stateClock >= 1 / SNAPSHOT_HZ - 1e-6) {
+        this.stateClock = 0;
+        this.emitState();
+      }
+      return;
+    }
     const sdt = this.player.uplink ? dt * UPLINK_TIME_SCALE : dt;
     this.time += sdt;
     if (!this.started && this.time >= 1.5) {
@@ -227,6 +263,7 @@ export class MockSession {
       this.moveGuards(sdt);
     }
     this.decayAlert();
+    this.tickHunt();
     this.stateClock += dt;
     if (this.stateClock >= 1 / SNAPSHOT_HZ - 1e-6) {
       this.stateClock = 0;
@@ -252,6 +289,7 @@ export class MockSession {
         this.player.uplink = false;
         return;
       case 'EQUIP_ITEM':
+        if (this.paused) return;
         if (e.kind === null || this.player.inventory.some((i) => i.kind === e.kind)) this.player.equipped = e.kind;
         this.emitState();
         return;
@@ -268,16 +306,16 @@ export class MockSession {
         return;
       }
       case 'REQUEST_DEVICE_ACTION':
-        this.result(e.requestId, this.act(e.deviceId, e.action));
+        this.result(e.requestId, this.paused ? PAUSED : this.act(e.deviceId, e.action));
         this.emitState();
         return;
       case 'TAG_ENEMY':
-        this.result(e.requestId, this.tagFromFeed(e.enemyId, e.viaCameraId));
+        this.result(e.requestId, this.paused ? PAUSED : this.tagFromFeed(e.enemyId, e.viaCameraId));
         this.emitState();
         return;
       case 'HACK_FINISHED':
         this.player.uplink = false;
-        this.result(e.requestId, this.hackFinished(e.kind, e.targetId, e.hackId, e.result));
+        this.result(e.requestId, this.paused ? PAUSED : this.hackFinished(e.kind, e.targetId, e.hackId, e.result));
         this.emitState();
         return;
     }
@@ -320,8 +358,37 @@ export class MockSession {
         this.addItem('emp', 1);
         this.place('emp');
         break;
-      case 'alert':
+      case 'spotted':
         this.raise(2, 'mock-alarm');
+        this.startHunt('alert');
+        break;
+      case 'caution':
+        this.startHunt('caution');
+        break;
+      case 'hit':
+        this.health = Math.max(0, this.health - 1);
+        if (this.health === 0) this.end('failed', 'Shot by the dock patrol');
+        break;
+      case 'heal':
+        this.health = MAX_HEALTH;
+        break;
+      case 'knockout': {
+        const g = this.guards.find((x) => x.mode !== 'down' && x.mode !== 'dead');
+        if (g) {
+          g.mode = 'down';
+          g.downAt = this.time;
+          this.score += POINTS.knockout;
+        }
+        break;
+      }
+      case 'pause':
+        this.paused = !this.paused;
+        break;
+      case 'complete':
+        this.end('complete', 'Extracted with the data');
+        break;
+      case 'fail':
+        this.end('failed', 'Shot by the dock patrol');
         break;
     }
     if (!this.started) {
@@ -329,6 +396,51 @@ export class MockSession {
       this.mission = { ...this.mission, status: 'active' };
     }
     this.emitState();
+  }
+
+  private end(status: 'complete' | 'failed', reason: string) {
+    this.started = true;
+    if (status === 'complete') this.objectives.forEach((o) => (o.done = o.done || !o.optional));
+    const knockouts = this.guards.filter((g) => g.mode === 'down').length;
+    const kills = this.guards.filter((g) => g.mode === 'dead').length;
+    this.mission = {
+      ...this.mission,
+      status,
+      reason,
+      objectives: this.objectives.map((o) => ({ ...o })),
+      stats: { kills, knockouts, alarms: this.alertLevel ? 1 : 0, timesSpotted: this.alertLevel ? 1 : 0, itemsUsed: 2 },
+    };
+  }
+
+  /** Seen (alert), lost (evasion), wary (caution), calm: each phase drains into the next. */
+  private startHunt(phase: NonNullable<typeof this.hunt>['phase']) {
+    this.hunt = { phase, until: this.time + HUNT[phase], total: HUNT[phase] };
+    if (phase === 'alert') this.lastKnown = null;
+    if (phase === 'evasion') {
+      const p = this.player;
+      this.lastKnown = { position: round(p.position), floor: p.floor, at: round1(this.time) };
+      this.disturb(p.position, p.building, p.floor, 40);
+    }
+  }
+
+  private tickHunt() {
+    if (!this.hunt || this.time < this.hunt.until) return;
+    if (this.hunt.phase === 'alert') this.startHunt('evasion');
+    else if (this.hunt.phase === 'evasion') this.startHunt('caution');
+    else {
+      this.hunt = null;
+      this.lastKnown = null;
+    }
+  }
+
+  private threat(): Threat {
+    if (!this.hunt) return { phase: 'clear', remaining: 0 };
+    const left = (this.hunt.until - this.time) / this.hunt.total;
+    return { phase: this.hunt.phase, remaining: this.hunt.phase === 'alert' ? 1 : Math.max(0, Math.min(1, left)) };
+  }
+
+  private get remoteHackReadyIn(): number {
+    return this.remote ? Math.max(0, this.remote.until + REMOTE_HACK_COOLDOWN - this.time) : 0;
   }
 
   private jumpTo(index: number) {
@@ -566,7 +678,8 @@ export class MockSession {
     } else if (d.type === 'camera') {
       const c = this.cams.get(d.id)!;
       state = { mode: c.mode, secondsLeft: c.mode === 'online' ? 0 : Math.max(0, Math.ceil(c.until - this.time)) };
-      if (owned) actions = ['watch'];
+      // Like the real game: a camera that is off offers nothing until it comes back.
+      if (owned && c.mode === 'online') actions = this.legacy || this.remoteHackReadyIn > 0 ? ['watch'] : ['watch', 'disable'];
     }
     return {
       id: d.id,
@@ -586,6 +699,13 @@ export class MockSession {
     if (this.mission.status !== 'active') return { accepted: false, reason: 'mission-not-active' };
     const snap = this.devices().find((d) => d.id === deviceId);
     if (!snap) return { accepted: false, reason: 'unknown-device' };
+    if (action === 'disable' && snap.type === 'camera' && !this.legacy && this.zones.has(snap.zone)) {
+      if (!snap.actions.includes('disable')) return { accepted: false, reason: 'cooldown' };
+      this.remote = { cameraId: deviceId, until: this.time + REMOTE_HACK_SECONDS };
+      this.cams.set(deviceId, { mode: 'disabled', until: this.remote.until });
+      if (this.watching === deviceId) this.watching = null;
+      return { accepted: true };
+    }
     if (!snap.actions.includes(action)) return { accepted: false, reason: 'no-access' };
     if (snap.type === 'light') {
       const on = !this.lights.get(deviceId);
@@ -631,6 +751,7 @@ export class MockSession {
     this.charges = this.charges.filter((x) => x !== c);
     if (c.kind === 'noise-maker') {
       this.disturb(c.position, c.building, c.floor, 16);
+      if (!this.hunt) this.startHunt('caution');
       this.say('system', 'Noise-maker fired. Guards nearby are moving to it.');
       return;
     }
@@ -652,6 +773,7 @@ export class MockSession {
         g.mode = 'dead';
         g.downAt = this.time;
         g.tagged = false;
+        this.score += POINTS.kill;
         killed++;
       }
     }
@@ -661,6 +783,7 @@ export class MockSession {
     this.disturb(c.position, c.building, c.floor, 40, true);
     for (const g of this.guards) if (g.mode !== 'dead' && g.mode !== 'down') g.alertUntil = this.time + 25;
     this.raise(2, 'explosion');
+    this.startHunt('evasion');
     this.say('system', killed ? `Detonation. ${killed} down near the blast.` : 'Detonation. Everyone heard that.');
     const dungeon = this.map.buildings?.find((b) => b.id === 'third')?.floors.find((f) => f.index === -1)?.rooms.find((r) => r.id === 'tb-dungeon');
     if (dungeon && c.building === 'third' && c.floor === -1 && inRect(c.position, dungeon)) {
@@ -845,7 +968,11 @@ export class MockSession {
     const breachable = p.building && !this.zones.has(p.building) && p.activity !== 'climbing' && this.mission.status === 'active' ? p.building : null;
     const state: CompanionSnapshot = {
       time: round1(this.time),
-      mission: { ...this.mission, objectives: this.objectives.map((o) => ({ ...o })) },
+      mission: {
+        ...this.mission,
+        objectives: this.objectives.map((o) => ({ ...o })),
+        ...(this.legacy ? {} : { score: this.score, paused: this.paused }),
+      },
       player: {
         position: round(p.position),
         facing: Math.round(p.facing * 100) / 100,
@@ -859,8 +986,12 @@ export class MockSession {
         flashlight: p.flashlight,
         inventory: p.inventory.map((i) => ({ ...i })),
         equipped: p.equipped,
+        ...(this.legacy ? {} : { health: this.health, maxHealth: MAX_HEALTH }),
       },
       alertLevel: this.alertLevel,
+      ...(this.legacy
+        ? {}
+        : { threat: this.threat(), lastKnown: this.lastKnown && { ...this.lastKnown }, remoteHackReadyIn: round1(this.remoteHackReadyIn) }),
       trace: Math.round(this.trace),
       zones: [...this.zones],
       devices: this.devices(),
