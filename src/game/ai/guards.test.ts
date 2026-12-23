@@ -53,7 +53,7 @@ it.each([true, false])('hears sprint but not crouch 5 m behind (sprint=%s)', spr
   expect(sim.guards.guards[1].mood).toBe(sprint ? 'investigate' : 'patrol');
 });
 
-it('spots a walker in the night guard beam, calls backup, then catches on contact', () => {
+it('spots a walker in the night guard beam, calls backup, then aims without immediately killing', () => {
   const sim = new Simulation(annex);
   sim.start();
   sim.player.position = { x: 28.5, z: 6.5 };
@@ -63,7 +63,8 @@ it('spots a walker in the night guard beam, calls backup, then catches on contac
   expect(sim.mission.status).toBe('active');
   expect(sim.comms.at(-1)?.from).toBe('intercept');
   tick(sim, 2);
-  expect(sim.mission).toEqual({ status: 'failed', reason: 'Caught by Night guard' });
+  expect(sim.mission.status).toBe('active');
+  expect(sim.guards.guards[0].fired).toBeDefined();
 });
 
 it('searches a lost contact and resumes patrol without following an unseen player', () => {

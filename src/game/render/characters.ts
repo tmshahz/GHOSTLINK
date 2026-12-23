@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { combat } from '../stealth/config';
 import { elevation } from '../level/types';
 import type { GuardState, PlayerState } from '../sim/types';
 import { createCharacter, type CharacterKind, type HeldItem, type PoseName } from './models';
@@ -72,6 +73,7 @@ export class Actor {
   guard(g: GuardState, time: number) {
     this.rig.root.position.set(g.position.x, elevation(g.position), g.position.z);
     this.rig.root.rotation.y = -g.facing;
+    this.rig.root.rotation.x = g.wakes && g.wakes - time < combat.stir ? Math.sin(time * 6) * 0.09 : 0;
     if (g.crossing) {
       const { to, start, end } = g.crossing;
       this.rig.root.position.lerp(
@@ -80,21 +82,26 @@ export class Actor {
       );
     }
     this.animate(
-      g.dead
-        ? 'down-dead'
-        : g.crossing
-          ? 'climb'
-          : g.staggered
-            ? 'stagger'
-            : g.mood === 'down'
-              ? 'down-unconscious'
-              : g.speed > 2.6
-                ? 'run'
-                : g.speed > 0.01
-                  ? 'walk'
-                  : 'idle',
+      g.aimingAt !== undefined
+        ? 'aim-pistol'
+        : g.coughing
+          ? 'stagger'
+          : g.dead
+            ? 'down-dead'
+            : g.crossing
+              ? 'climb'
+              : g.staggered
+                ? 'stagger'
+                : g.mood === 'down'
+                  ? 'down-unconscious'
+                  : g.speed > 2.6
+                    ? 'run'
+                    : g.speed > 0.01
+                      ? 'walk'
+                      : 'idle',
       time,
       g.speed / 3.4,
+      g.mood === 'down' ? 'none' : 'pistol',
     );
   }
 }

@@ -170,9 +170,9 @@ it('can extract by terrace with the full Estate roster and surveillance running'
       throw Error(s.mission.reason + ' at ' + JSON.stringify(s.player.position) + ' t=' + s.time);
   };
   walk(s, false, [120, 164]);
-  run(s, 1, { use: true, aim: patrol('Jetty west').position });
+  run(s, 1, { use: true, pitch: 0.01, aim: patrol('Jetty west').position });
   walk(s, false, [120, 163]);
-  run(s, 1, { use: true, aim: patrol('Jetty east').position });
+  run(s, 1, { use: true, pitch: 0.01, aim: patrol('Jetty east').position });
   walk(s, false, ...route);
   check();
   traverse(s);
@@ -181,12 +181,11 @@ it('can extract by terrace with the full Estate roster and surveillance running'
   walk(s, false, [138, 42], [138, 30], [134, 30], [134, 21]);
   check();
   const heavy = patrol('Data vault detail');
-  run(s, 1, { use: true, aim: heavy.position });
+  run(s, 1, { use: true, pitch: 0.02, aim: heavy.position });
   run(s, 18, { crouch: true });
-  run(s, 1, { use: true, aim: heavy.position });
   walk(s, false, [130, 21], [130, 24]);
   check();
-  run(s, 1, { use: true, aim: patrol('Relay room detail').position });
+  run(s, 1, { use: true, pitch: 0.01, aim: patrol('Relay room detail').position });
   run(s, 121, { held: true, crouch: true });
   check();
   walk(s, false, [130, 21], [134, 21], [134, 30], [138, 30], [138, 42], [133, 42]);
@@ -196,9 +195,14 @@ it('can extract by terrace with the full Estate roster and surveillance running'
   traverse(s);
   // Let the motor pool patrol pass the base of the pipe.
   run(s, 11 * 60, { prone: true });
-  walk(s, false, ...route.reverse(), [120, 184]);
+  walk(s, false, ...route.reverse().slice(0, -1), [108, 156]);
+  s.equip('smoke');
+  run(s, 1, { use: true, aim: at(117, 156) });
+  walk(s, false, [120, 156]);
+  run(s, 1, { use: true, aim: at(120, 164) });
+  for (let i = 0; i < 380 && s.mission.status === 'active'; i++) run(s, 1, { move: { x: 0, z: 1 }, sprint: true });
   check();
   expect(s.mission.status).toBe('complete');
-  expect(s.snapshot().mission.stats).toMatchObject({ kills: 0, knockouts: 4, itemsUsed: 5 });
+  expect(s.snapshot().mission.stats).toMatchObject({ kills: 0, knockouts: 4, itemsUsed: 6 });
   expect(s.stats.timesSpotted).toBeGreaterThan(0);
 }, 15000);

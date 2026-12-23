@@ -44,7 +44,11 @@ export function perceive(eye: Observer, ctx: Scene) {
   const crouch = p.stance !== 'stand';
   const elevated = eye.height > v.eyeHeight;
   const lowCoverBlocks = crouch && (!elevated || d > v.overlook);
-  if (!ctx.world.hasLineOfSight(eye.position, p.position, { lowCoverBlocks })) return hidden;
+  if (
+    ctx.world.obscured(eye.position, p.position) ||
+    !ctx.world.hasLineOfSight(eye.position, p.position, { lowCoverBlocks })
+  )
+    return hidden;
 
   let light = ctx.lightAt(p.position);
   if (p.flashlight) light = Math.max(light, v.personalLight);
@@ -53,7 +57,8 @@ export function perceive(eye: Observer, ctx: Scene) {
   const motion = Math.min(v.sprint, v.still + ((1 - v.still) * speed) / v.walkSpeed);
   const falloff = Math.max(0, 1 + (v.reference - d) * v.falloff);
   const peripheral = 1 - v.peripheral * ((2 * off) / eye.fov) ** 2;
-  const glare = p.flashlight && !elevated && d <= v.beamRange && angleOff(p.facing, direction + Math.PI) <= v.beamHalfAngle;
+  const glare =
+    p.flashlight && !elevated && d <= v.beamRange && angleOff(p.facing, direction + Math.PI) <= v.beamHalfAngle;
   let rate =
     v.base *
     falloff *

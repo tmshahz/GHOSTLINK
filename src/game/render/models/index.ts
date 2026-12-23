@@ -33,7 +33,7 @@ export type PoseName =
   | 'down-unconscious'
   | 'down-dead';
 
-export type HeldItem = 'none' | 'tranq-pistol' | 'pistol' | 'knife' | 'knuckles' | 'binoculars' | 'noise-maker' | 'emp' | 'c4' | 'phone' | 'flashlight';
+export type HeldItem = 'smoke' | 'none' | 'tranq-pistol' | 'pistol' | 'knife' | 'knuckles' | 'binoculars' | 'noise-maker' | 'emp' | 'c4' | 'phone' | 'flashlight';
 
 /** Named joints the game may attach things to (lights, held items) or read positions from. */
 export interface CharacterRig {

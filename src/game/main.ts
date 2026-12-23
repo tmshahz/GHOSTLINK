@@ -94,6 +94,7 @@ function frame(now: number) {
   view.render(dt, now / 1000);
   audio.update(view.rig.yaw);
   reticle.hidden = !p.aiming || ended;
+  reticle.textContent = p.marker && sim.time-p.marker.at<0.3 ? p.marker.head?'◎':'×':'';
   overlay.setUplink(p.uplink);
   overlay.setPrompt(sim.prompt(controls));
   const bark = sim.guards.guards.find(

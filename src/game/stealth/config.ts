@@ -1,3 +1,30 @@
+export const combat = {
+  health: 5,
+  immunity: 0.6,
+  shove: 0.95,
+  meleeDelay: 1.5,
+  blast: 3,
+  range: 18,
+  windup: 0.8,
+  interval: 1.2,
+  shooters: 2,
+  baseAccuracy: 0.88,
+  distancePenalty: 0.65,
+  dark: 0.16,
+  sprint: 0.52,
+  low: 0.64,
+  sleep: 45,
+  stir: 5,
+  dartMemory: 20,
+  stagger: 0.65,
+  body: 2,
+  heavy: 3,
+  headRadius: 0.235,
+  smokeRadius: 3.5,
+  smokeDuration: 7,
+  outageRange: 10,
+} as const;
+
 export const vision = {
   eyeHeight: 1.65, // Guard eye height in metres.
   range: 9, // Guard sight distance in metres.

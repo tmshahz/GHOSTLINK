@@ -578,7 +578,7 @@ function securityCamera(): Built {
       stampBox(housing, 0.28, 0.16, 0.18, 0.1, 2.24, 0),
       stampCyl(metalDark(), 0.07, 0.16, 0.28, 2.22, 0, 0, 0, Math.PI / 2, 8),
       stampCyl(glass('cam-lens', 0x6ec8e0, 0.75), 0.055, 0.03, 0.38, 2.22, 0, 0, 0, Math.PI / 2, 8),
-      stampBox(emissive('cam-led', PALETTE.hostile, 2.2), 0.04, 0.04, 0.04, 0.12, 2.34, 0.1),
+
     ],
     0.55,
     0.28,

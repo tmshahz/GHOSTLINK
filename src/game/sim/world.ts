@@ -21,6 +21,18 @@ export class World {
   readonly searchPoints: Point[] = [];
   readonly floors: number[];
   revision = 0;
+  readonly smoke: { centre: Point; radius: number; until: number }[] = [];
+
+  // Smoke interrupts vision, but never intercepts bullets, light or sound.
+  obscured(a: Point, b: Point = a) {
+    return this.smoke.some(({ centre, radius }) => {
+      if (!sameFloor(a, centre) && !sameFloor(b, centre)) return false;
+      const x = b.x - a.x,
+        z = b.z - a.z;
+      const t = Math.min(1, Math.max(0, ((centre.x - a.x) * x + (centre.z - a.z) * z) / (x * x + z * z || 1)));
+      return Math.hypot(a.x + x * t - centre.x, a.z + z * t - centre.z) <= radius;
+    });
+  }
 
   constructor(readonly level: LevelDefinition) {
     this.height = level.tiles.length;
@@ -205,7 +217,9 @@ export class World {
       const upper = this.tileAt(mid).char;
       const lower = { ...mid, floor: floorOf(lo) };
       if (upper !== '^' && !(upper === ' ' && this.tileAt(hi).char === '=' && !this.isIndoor(lower))) return false;
-      return !this.tileAt(lower).blocksSight && this.hasLineOfSight(lo, lower, opts) && this.hasLineOfSight(mid, hi, opts);
+      return (
+        !this.tileAt(lower).blocksSight && this.hasLineOfSight(lo, lower, opts) && this.hasLineOfSight(mid, hi, opts)
+      );
     }
     if ((this.tileAt(from).char === 'v') !== (this.tileAt(to).char === 'v')) return false;
     let tx = Math.floor(from.x);

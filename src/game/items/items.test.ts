@@ -20,7 +20,7 @@ function use(sim: Simulation, aim: Vec2 | null) {
   sim.step(1 / 60, { ...idle, use: true, aim });
 }
 
-it('spends a round, staggers for 1.5 s, sleeps for 90 s and wakes searching', () => {
+it('staggers on one dart, sleeps for 45 s on two and wakes searching', () => {
   const sim = setup('tranq-pistol', { x: 18.5, z: 30.5 });
   const g = sim.guards.guards[0];
   use(sim, null);
@@ -30,16 +30,15 @@ it('spends a round, staggers for 1.5 s, sleeps for 90 s and wakes searching', ()
   expect(sim.player.inventory[0].count).toBe(1);
   expect(sim.items.effects[0]).toMatchObject({ kind: 'dart', to: atShot });
   expect(sim.lastSounds).toMatchObject([{ category: 'impact', radius: 2.5 }]);
-  advance(sim, 1.4);
+  expect(g.staggered).toBe(true);
   expect(g.mood).not.toBe('down');
-  expect(g.position.x).toBeGreaterThan(yard.x);
-  advance(sim, 0.2);
+  use(sim, yard);
   expect(g.mood).toBe('down');
   expect(g.flashlightOn).toBe(false);
+  advance(sim, 44.98);
   expect(sim.items.effects).toHaveLength(0);
-  advance(sim, 89.8);
   expect(g.mood).toBe('down');
-  advance(sim, 0.2);
+  advance(sim, 0.02);
   expect(g.mood).toBe('search');
   expect(g.bark?.text).toContain('Ugh');
   expect(g.flashlightOn).toBe(true);
@@ -56,18 +55,20 @@ it('a wall stops the dart and the miss makes noise on the near side', () => {
 
 it('hits the first guard along the ray even when aiming just short', () => {
   const sim = setup('tranq-pistol', { x: 18.5, z: 30.5 }, [
-    { ...patrol, id: 'far', spawn: { x: 28.5, z: 30.5 } }, patrol,
+    { ...patrol, id: 'far', spawn: { x: 28.5, z: 30.5 } },
+    patrol,
   ]);
-  use(sim, { x: 21.5, z: 30.5 });
+  sim.step(1 / 60, { ...idle, use: true, aim: { x: 21.5, z: 30.5 }, pitch: 0.02 });
   advance(sim, 2);
-  expect(sim.guards.guards.map(g => g.mood)).toEqual(['patrol', 'down']);
+  expect(sim.guards.guards.map((g) => g.mood)).toEqual(['patrol', 'down']);
 });
 
 it('a witness runs to a downed colleague, calls it in once and searches', () => {
   const witness = { ...patrol, id: 'witness', spawn: { x: 21.5, z: 30.5 }, route: [] };
   const sim = setup('tranq-pistol', { x: 24.5, z: 36.5 }, [patrol, witness]);
   use(sim, yard);
-  advance(sim, 1.6);
+  use(sim, yard);
+  advance(sim, 0.15);
   const g = sim.guards.guards[1];
   expect(sim.alertLevel).toBe(1);
   expect(g.mood).toBe('investigate');
@@ -101,8 +102,8 @@ it('throws stop at solid obstacles', () => {
 
 it('EMP blinds cameras and knocks out lights for 15 seconds without trace', () => {
   const sim = setup('emp', { x: 28.5, z: 8.5 }, []);
-  const lamp = sim.devices.lights.find(l => l.def.id === 'lamp-exit')!;
-  const desk = sim.devices.lights.find(l => l.def.id === 'lamp-sec-desk')!;
+  const lamp = sim.devices.lights.find((l) => l.def.id === 'lamp-exit')!;
+  const desk = sim.devices.lights.find((l) => l.def.id === 'lamp-sec-desk')!;
   const [camera, dock] = sim.devices.cameras;
   desk.on = false;
   sim.zones.add('security');
@@ -127,7 +128,7 @@ it('EMP blinds cameras and knocks out lights for 15 seconds without trace', () =
 
 it('overlapping pulses preserve original light state and a longer camera outage', () => {
   const sim = setup('emp', { x: 28.5, z: 8.5 }, []);
-  const lamp = sim.devices.lights.find(l => l.def.id === 'lamp-exit')!;
+  const lamp = sim.devices.lights.find((l) => l.def.id === 'lamp-exit')!;
   const cam = sim.devices.cameras[0];
   cam.mode = 'disabled';
   cam.modeUntil = 25;

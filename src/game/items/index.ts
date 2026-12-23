@@ -2,6 +2,7 @@ import type { ItemKind, Vec2 } from '../../shared/events';
 import { elevation, sameFloor, type LevelDefinition, type Point } from '../level/types';
 import type { GuardState, LightRuntime, SimContext } from '../sim/types';
 import { bearing, distance } from '../stealth/perception';
+import { combat } from '../stealth/config';
 import { endpoint } from './trajectory';
 
 export interface ItemUse {
@@ -52,6 +53,7 @@ function fire(ctx: SimContext, from: Point, to: Point, dart: boolean, pitch?: nu
   if (length < 0.001) return to;
   const ux = (to.x - from.x) / length,
     uz = (to.z - from.z) / length;
+  let head = false;
   let hit: GuardState | undefined;
   let nearest = length;
   for (const g of ctx.guards) {
@@ -61,14 +63,21 @@ function fire(ctx: SimContext, from: Point, to: Point, dart: boolean, pitch?: nu
     const along = dx * ux + dz * uz;
     if (along < 0 || along > nearest || Math.abs(dx * uz - dz * ux) > HIT_RADIUS) continue;
     if (pitch === undefined && !sameFloor(from, g.position)) continue;
+    let high = false;
     if (pitch !== undefined) {
       const eye = ctx.player.stance === 'prone' ? 0.44 : ctx.player.stance === 'crouch' ? 1.08 : 1.58;
       const y = elevation(from) + eye + Math.tan(pitch) * along - elevation(g.position);
-      if (y < -0.1 || y > (g.mood === 'down' ? 0.55 : 1.97)) continue;
+      const centre =
+        g.mood === 'down'
+          ? 0.23
+          : (g.heavy ? 1.78 : 1.68) - (g.staggered || g.coughing ? 0.18 : g.speed > 2.6 ? 0.1 : 0);
+      high = Math.hypot(y - centre, dx * uz - dz * ux) <= combat.headRadius;
+      if (y < -0.1 || (!high && y > centre + 0.05)) continue;
     }
     if (!ctx.world.hasLineOfSight(from, g.position, { lowCoverBlocks: ctx.player.stance !== 'stand' })) continue;
     nearest = along;
     hit = g;
+    head = high;
   }
   ctx.emitSound({
     category: 'impact',
@@ -78,8 +87,11 @@ function fire(ctx: SimContext, from: Point, to: Point, dart: boolean, pitch?: nu
     source: 'player',
   });
   if (hit) {
-    ctx.stimuli.push(dart ? { kind: 'dart', guardId: hit.id } : { kind: 'hit', method: 'pistol', guardId: hit.id });
-    ctx.say('system', dart ? 'Dart hit.' : 'Shot connected.');
+    ctx.player.marker = { at: ctx.time, head };
+    ctx.stimuli.push(
+      dart ? { kind: 'dart', guardId: hit.id, head } : { kind: 'hit', method: 'pistol', guardId: hit.id, head },
+    );
+    ctx.say('system', head ? 'Headshot.' : dart ? 'Dart hit.' : 'Shot connected.');
     return { ...hit.position, x: from.x + ux * nearest, z: from.z + uz * nearest };
   }
   ctx.emitSound({ category: 'impact', position: to, radius: 3, intensity: 0.55, source: 'player' });
@@ -93,7 +105,7 @@ export function createItemSystem(level: LevelDefinition): ItemSystem {
   let dungeonDestroyed = false;
   let id = 0;
   const effects: ItemEffect[] = [];
-  const flights: { effect: ItemEffect; emp: boolean }[] = [];
+  const flights: { effect: ItemEffect; kind: ItemKind }[] = [];
   const previous = new Map<LightRuntime, boolean>();
 
   function effect(kind: ItemEffect['kind'], from: Point, to: Point, start: number, duration: number) {
@@ -140,7 +152,7 @@ export function createItemSystem(level: LevelDefinition): ItemSystem {
       ctx.world.collapseCages(level.targets.dungeon);
       ctx.say('system', 'Dungeon supports destroyed.');
     }
-    if (within(ctx.player.position, BLAST_RADIUS)) ctx.failMission('Caught in the blast');
+    if (within(ctx.player.position, BLAST_RADIUS)) ctx.damage(combat.blast, position, 'Killed by your C4 blast');
   }
 
   return {
@@ -170,7 +182,8 @@ export function createItemSystem(level: LevelDefinition): ItemSystem {
               sameFloor(g.position, from) &&
               distance(g.position, from) <= 1.4 &&
               ctx.world.hasLineOfSight(from, g.position, { lowCoverBlocks: true }) &&
-              ((g.suspicion < 0.35 && g.mood !== 'alert' && g.mood !== 'search') ||
+              (g.coughing ||
+                (g.suspicion < 0.35 && g.mood !== 'alert' && g.mood !== 'search') ||
                 Math.cos(bearing(g.position, from) - g.facing) < -0.25),
           )
           .sort((a, b) => distance(a.position, from) - distance(b.position, from))[0];
@@ -192,17 +205,19 @@ export function createItemSystem(level: LevelDefinition): ItemSystem {
       if (!aim) return false;
       const dart = kind === 'tranq-pistol',
         gun = dart || kind === 'pistol';
-      if (!gun && kind !== 'emp' && kind !== 'noise-maker') return false;
+      if (!gun && kind !== 'emp' && kind !== 'noise-maker' && kind !== 'smoke') return false;
       const to = endpoint(ctx.world, from, aim, dart ? DART_RANGE : gun ? 39 : THROW_RANGE, gun);
       if (!to) return false;
       if (gun) effect(dart ? 'dart' : 'shot', from, fire(ctx, from, to, dart, pitch), ctx.time, 0.16);
       else {
         p.action = { pose: 'throw', until: ctx.time + 0.32 };
-        flights.push({ effect: effect('throw', from, to, ctx.time, FLIGHT), emp: kind === 'emp' });
+        flights.push({ effect: effect('throw', from, to, ctx.time, FLIGHT), kind });
       }
       return true;
     },
     update(_dt, ctx) {
+      const clouds = ctx.world.smoke;
+      for (let i = clouds.length - 1; i >= 0; i--) if (clouds[i].until <= ctx.time) clouds.splice(i, 1);
       for (const c of pending) {
         if (c.kind === 'c4') blast(ctx, c.position);
         else if (c.kind === 'emp') pulse(ctx, c.position);
@@ -213,10 +228,12 @@ export function createItemSystem(level: LevelDefinition): ItemSystem {
         if (ctx.time >= effects[i].end) effects.splice(i, 1);
       }
       for (let i = flights.length - 1; i >= 0; i--) {
-        const { effect, emp } = flights[i];
+        const { effect, kind } = flights[i];
         if (ctx.time < effect.end) continue;
         flights.splice(i, 1);
-        if (emp) pulse(ctx, effect.to);
+        if (kind === 'smoke')
+          clouds.push({ centre: effect.to, radius: combat.smokeRadius, until: ctx.time + combat.smokeDuration });
+        else if (kind === 'emp') pulse(ctx, effect.to);
         else noise(ctx, effect.to);
       }
       for (const [light, on] of previous) {

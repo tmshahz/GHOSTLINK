@@ -1,7 +1,7 @@
 import { sameFloor, floorOf, type Point } from '../level/types';
 import type { GuardDefinition, LevelDefinition } from '../level/types';
 import type { GuardMood, GuardState, GuardStimulus, GuardSystem, SimContext } from '../sim/types';
-import { behavior as b, vision } from '../stealth/config';
+import { behavior as b, vision, combat as c } from '../stealth/config';
 import { audible, bearing, distance, inCone, perceive } from '../stealth/perception';
 import { clearPath, guardRadius, Pathfinder } from './pathfinding';
 
@@ -18,6 +18,15 @@ export function turnToward(current: number, target: number, maxStep: number): nu
   return current + Math.max(-maxStep, Math.min(maxStep, delta));
 }
 
+export function hitChance(distance: number, light: number, sprint: boolean, low: boolean) {
+  return (
+    c.baseAccuracy *
+    (1 - c.distancePenalty * Math.min(1, distance / c.range)) *
+    (c.dark + (1 - c.dark) * light) *
+    (sprint ? c.sprint : low ? c.low : 1)
+  );
+}
+
 class Guard {
   readonly state: GuardState;
   private index = 0;
@@ -29,12 +38,29 @@ class Guard {
   private checks: Point[] = [];
   private noticed = new Set<string>();
   private bodies = new Set<string>();
-  private fallsAt = 0;
+  private staggerUntil = 0;
+  private darts = 0;
+  private rounds = 0;
+  private forgetAt = 0;
+  private nextStrike = 0;
+  private nextShot = 0;
+  private started = 0;
+  private estimate = 1;
+  visible = false;
+  lastSeen?: { position: Point; floor: number; at: number };
+
+  remaining(time: number) {
+    const g = this.state;
+    if (g.mood === 'alert') return this.visible ? 1 : Math.max(0, (this.until - time) / b.lose);
+    if (g.mood === 'search') return Math.max(0, (this.until - time) / b.search);
+    if (g.mood === 'suspicious') return Math.max(g.suspicion, (this.until - time) / b.quiet);
+    return Math.max(0.03, 1 - (time - this.started) / this.estimate);
+  }
   private path: Point[] = [];
   private destination?: Point;
   private blockedUntil = 0;
   private variant: number;
-  private armorSpent = false;
+  private random: number;
   private seesPrisoner = false;
 
   constructor(
@@ -43,9 +69,11 @@ class Guard {
     private seed: number,
   ) {
     this.variant = seed;
+    this.random = (seed + 1) * 7919;
     this.goal = { ...def.spawn };
     this.state = {
       id: def.id,
+      heavy: def.type === 'heavy',
       position: { ...def.spawn },
       mood: 'patrol',
       suspicion: 0,
@@ -63,6 +91,12 @@ class Guard {
       this.path.length = 0;
       this.blockedUntil = this.wait = this.until = 0;
       g.mood = mood;
+      this.started = ctx.time;
+      if (mood !== 'alert') {
+        this.visible = false;
+        g.aimingAt = undefined;
+      }
+      if (mood === 'returning' || mood === 'down') this.lastSeen = undefined;
       if (mood !== 'patrol' && mood !== 'down') {
         const choices = lines[mood];
         text ??= choices[this.variant++ % choices.length];
@@ -73,7 +107,7 @@ class Guard {
 
   investigate(ctx: SimContext, point: Point, strong: boolean, text?: string) {
     const g = this.state;
-    if (this.fallsAt || g.mood === 'down' || g.mood === 'alert') return;
+    if (this.staggerUntil || g.mood === 'down' || g.mood === 'alert') return;
     if (
       this.def.type === 'commander' &&
       ctx.alertLevel === 0 &&
@@ -85,11 +119,14 @@ class Guard {
     this.change(ctx, 'investigate', text);
     this.goal = { ...point };
     this.strong = strong;
+    this.started = ctx.time;
+    this.estimate = distance(g.position, point) / (strong ? b.run : b.investigate) + b.inspect;
     this.until = 0;
   }
 
   private down(ctx: SimContext, dead: boolean) {
     const g = this.state;
+    ctx.score(g.id, dead);
     if (dead) ctx.stats.kills++;
     else ctx.stats.knockouts++;
     this.change(ctx, 'down');
@@ -100,8 +137,10 @@ class Guard {
     delete g.bark;
     g.flashlightOn = false;
     g.suspicion = 0;
-    this.until = dead ? Infinity : ctx.time + 90;
-    this.fallsAt = 0;
+    this.until = dead ? Infinity : ctx.time + c.sleep;
+    g.wakes = dead ? undefined : this.until;
+    g.coughing = false;
+    this.darts = this.staggerUntil = 0;
   }
 
   react(ctx: SimContext, event: Exclude<GuardStimulus, { kind: 'camera' }>) {
@@ -109,7 +148,7 @@ class Guard {
     if (g.dead) return;
     if (event.kind === 'emp') {
       if (
-        !this.fallsAt &&
+        !this.staggerUntil &&
         g.mood !== 'down' &&
         g.mood !== 'alert' &&
         sameFloor(g.position, event.position) &&
@@ -120,17 +159,21 @@ class Guard {
     }
     if (event.guardId !== g.id) return;
     const method = event.kind === 'dart' ? 'dart' : event.method;
-    if ((method === 'dart' || method === 'pistol') && this.def.type === 'heavy' && !this.armorSpent && g.mood !== 'down') {
-      this.armorSpent = true;
-      this.investigate(ctx, ctx.player.position, true, 'Hit! Find the shooter!');
-      return;
+    if (method === 'dart' || method === 'pistol') {
+      if (g.mood === 'down' && method === 'dart') return;
+      if (ctx.time >= this.forgetAt) this.darts = 0;
+      if (method === 'dart') this.forgetAt = ctx.time + c.dartMemory;
+      const count = method === 'dart' ? ++this.darts : ++this.rounds;
+      if (!event.head && g.mood !== 'down' && count < (g.heavy ? c.heavy : c.body)) {
+        this.staggerUntil = 0;
+        this.investigate(ctx, ctx.player.position, true, 'Hit! Find the shooter!');
+        this.staggerUntil = ctx.time + c.stagger;
+        g.staggered = true;
+        g.aimingAt = undefined;
+        return;
+      }
     }
-    if (method === 'dart') {
-      if (this.fallsAt || g.mood === 'down') return;
-      this.fallsAt = ctx.time + 1.5;
-      g.staggered = true;
-      g.bark = { text: 'What the…?', until: this.fallsAt };
-    } else this.down(ctx, method !== 'knuckles');
+    this.down(ctx, method !== 'knuckles' && method !== 'dart');
   }
 
   private radio(ctx: SimContext, team: Guard[], point: Point) {
@@ -142,34 +185,89 @@ class Guard {
     }
   }
 
-  private sedated(ctx: SimContext, dt: number) {
+  private incapacitated(ctx: SimContext) {
     const g = this.state;
     if (g.mood === 'down') {
-      if (ctx.time >= this.until) {
-        g.flashlightOn = this.def.equipment.includes('flashlight');
-        this.search(ctx);
-        g.bark = { text: 'Ugh… who…?', until: ctx.time + b.bark };
-      }
+      if (ctx.time + 1e-7 < this.until) return true;
+      g.wakes = undefined;
+      this.search(ctx);
+      g.bark = { text: 'Ugh… who…?', until: ctx.time + b.bark };
+      g.flashlightOn = this.def.equipment.includes('flashlight');
       return true;
     }
-    if (!this.fallsAt) return false;
-    if (ctx.time >= this.fallsAt) {
-      this.down(ctx, false);
-      ctx.say('system', this.def.name + ' asleep.');
-    } else {
-      const remaining = this.fallsAt - ctx.time;
-      g.speed = remaining * 0.32;
-      g.facing += Math.sin(remaining * 9) * dt;
-      g.position = ctx.world.moveCircle(
-        g.position,
-        {
-          x: Math.cos(g.facing) * dt * g.speed,
-          z: Math.sin(g.facing) * dt * g.speed,
-        },
-        guardRadius,
-      );
+    if (ctx.world.obscured(g.position)) {
+      if (!g.coughing) {
+        this.search(ctx);
+        g.bark = { text: '[coughing] Smoke!', until: ctx.time + c.smokeDuration };
+      }
+      g.coughing = true;
+      g.flashlightOn = false;
+      return true;
     }
-    return true;
+    if (g.coughing) {
+      g.coughing = false;
+      delete g.bark;
+      this.search(ctx);
+    }
+    g.staggered = ctx.time < this.staggerUntil;
+    if (!g.staggered) this.staggerUntil = 0;
+    return g.staggered;
+  }
+
+  private fight(ctx: SimContext, dt: number, team: Guard[]) {
+    const g = this.state,
+      p = ctx.player,
+      d = distance(g.position, p.position);
+    const angle = bearing(g.position, p.position);
+    if (!this.visible || d > c.range) {
+      g.aimingAt = undefined;
+      if (ctx.time >= this.until) this.search(ctx);
+      else if (this.move(ctx, dt, this.goal, b.run) === 'arrived') g.facing += dt;
+      return;
+    }
+    this.face(angle, dt);
+    if (sameFloor(g.position, p.position) && d <= b.catch) {
+      g.aimingAt = undefined;
+      if (ctx.time >= this.nextStrike) {
+        this.nextStrike = ctx.time + c.meleeDelay;
+        this.nextShot = this.nextStrike;
+        if (ctx.damage(1, g.position, 'Struck down by ' + this.def.name) && !p.travel)
+          p.position = ctx.world.moveCircle(
+            p.position,
+            { x: c.shove * Math.cos(angle), z: c.shove * Math.sin(angle) },
+            p.radius,
+            p.stance === 'prone',
+          );
+      }
+      return;
+    }
+    if (ctx.time < this.nextShot) return;
+    if (g.aimingAt === undefined) {
+      if (
+        team.filter((o) => o.state.aimingAt !== undefined || (o.state.fired && ctx.time - o.state.fired.at < 0.15))
+          .length >= c.shooters
+      )
+        return;
+      g.aimingAt = ctx.time;
+      g.bark = { text: 'Freeze! Opening fire!', until: ctx.time + c.windup };
+      return;
+    }
+    if (ctx.time - g.aimingAt < c.windup) return;
+    g.aimingAt = undefined;
+    this.nextShot = ctx.time + c.interval - c.windup;
+    this.random = (Math.imul(this.random, 1664525) + 1013904223) >>> 0;
+    const light = Math.max(
+      ctx.lightAt(p.position),
+      p.flashlight ? vision.personalLight : 0,
+      g.flashlightOn && d <= vision.lampRange ? vision.lampLight : 0,
+    );
+    const hit = this.random / 4294967296 < hitChance(d, light, p.sprinting, p.stance !== 'stand');
+    const miss = hit ? 0 : this.random & 1 ? 1 : -1;
+    g.fired = {
+      at: ctx.time,
+      target: { ...p.position, x: p.position.x + miss * Math.sin(angle), z: p.position.z - miss * Math.cos(angle) },
+    };
+    if (hit) ctx.damage(1, g.position, 'Shot by ' + this.def.name);
   }
 
   private notice(ctx: SimContext, point: Point, text?: string) {
@@ -215,7 +313,7 @@ class Guard {
       height: vision.eyeHeight,
       facing: g.facing,
       fov: g.visionFov,
-      range: g.visionRange,
+      range: g.mood === 'alert' ? c.range : g.visionRange,
       flashlight: g.flashlightOn,
       alertness: g.mood === 'patrol' || g.mood === 'returning' ? 1 : vision.focused,
     };
@@ -223,6 +321,7 @@ class Guard {
     const escaped =
       q?.freed &&
       !q.rescued &&
+      !ctx.world.obscured(g.position, q.position) &&
       inCone(eye, q.position) &&
       ctx.world.hasLineOfSight(g.position, q.position, { lowCoverBlocks: !q.following });
     if (escaped && !this.seesPrisoner) {
@@ -242,7 +341,9 @@ class Guard {
       this.radio(ctx, team, ctx.player.position);
     }
     if (g.mood === 'alert') {
+      this.visible = sight.visible;
       if (sight.visible) {
+        this.lastSeen = { position: { ...ctx.player.position }, floor: floorOf(ctx.player.position), at: ctx.time };
         this.goal = { ...ctx.player.position };
         this.until = ctx.time + b.lose;
       }
@@ -252,6 +353,7 @@ class Guard {
       if (other.mood !== 'down') this.bodies.delete(other.id);
       else if (
         !this.bodies.has(other.id) &&
+        !ctx.world.obscured(g.position, other.position) &&
         inCone(eye, other.position) &&
         ctx.world.hasLineOfSight(g.position, other.position, { lowCoverBlocks: true })
       ) {
@@ -282,6 +384,18 @@ class Guard {
     if (heard) {
       this.notice(ctx, heard.position);
       return;
+    }
+    for (const light of ctx.devices.lights) {
+      if (
+        !light.on &&
+        light.sinceToggle <= dt &&
+        sameFloor(light.def.position, g.position) &&
+        distance(light.def.position, g.position) <= c.outageRange &&
+        ctx.world.hasLineOfSight(g.position, light.def.position)
+      ) {
+        this.notice(ctx, light.def.position, 'Lights just died…');
+        return;
+      }
     }
     for (const { def, mode } of ctx.devices.cameras) {
       if (mode !== 'disabled') this.noticed.delete(def.id);
@@ -373,7 +487,9 @@ class Guard {
       else this.path.length = 0;
       g.crossing = undefined;
     }
-    if (this.sedated(ctx, dt)) return;
+    if (this.incapacitated(ctx)) return;
+    if (this.def.equipment.includes('flashlight'))
+      g.flashlightOn = ctx.lightAt(g.position) < 0.82 || g.mood !== 'patrol';
     this.sense(ctx, dt, team);
     switch (g.mood) {
       case 'patrol':
@@ -413,14 +529,7 @@ class Guard {
         else if (this.move(ctx, dt, this.checks[0], b.investigate) !== 'moving') this.checks.shift();
         return;
       case 'alert':
-        if (
-          sameFloor(g.position, ctx.player.position) &&
-          distance(g.position, ctx.player.position) <= b.catch &&
-          ctx.world.hasLineOfSight(g.position, ctx.player.position)
-        ) {
-          ctx.failMission('Caught by ' + this.def.name);
-        } else if (ctx.time >= this.until) this.search(ctx);
-        else if (this.move(ctx, dt, this.goal, b.run) === 'arrived') g.facing += dt;
+        this.fight(ctx, dt, team);
     }
   }
 }
@@ -429,6 +538,8 @@ export function createGuardSystem(level: LevelDefinition): GuardSystem {
   const paths = new Pathfinder(Math.max(...level.tiles.map((row) => row.length)), level.tiles.length);
   const team = level.guards.map((def, i) => new Guard(def, paths, i));
   return {
+    threat: { phase: 'clear', remaining: 0 },
+    lastKnown: null,
     guards: team.map((guard) => guard.state),
     update(dt, ctx) {
       paths.beginTick();
@@ -453,6 +564,26 @@ export function createGuardSystem(level: LevelDefinition): GuardSystem {
         guard.update(ctx, dt, team);
         if (guard.state.mood === 'alert' && guard.state.bark) warning = true;
       }
+      let rank = 0,
+        remaining = 0;
+      let latest: Guard['lastSeen'];
+      for (const guard of team) {
+        const mood = guard.state.mood;
+        const priority =
+          mood === 'alert' ? (guard.visible ? 3 : 2) : ['suspicious', 'investigate', 'search'].includes(mood) ? 1 : 0;
+        if (!priority) continue;
+        if (guard.lastSeen && (!latest || latest.at < guard.lastSeen.at)) latest = guard.lastSeen;
+        if (priority > rank) {
+          rank = priority;
+          remaining = 0;
+        }
+        if (priority === rank) remaining = Math.max(remaining, guard.remaining(ctx.time));
+      }
+      this.threat = {
+        phase: (['clear', 'caution', 'evasion', 'alert'] as const)[rank],
+        remaining: Math.min(1, remaining),
+      };
+      this.lastKnown = rank === 3 ? null : (latest ?? null);
       // The desktop has one subtitle slot. Don't let a radio reply mask the alert.
       if (warning)
         for (const { state } of team) {

@@ -59,7 +59,7 @@ it('opens a local door and refuses a remote lock across an occupied threshold', 
   s.player.position = at(13, 13);
   expect(s.requestDeviceAction('door', 'lock').accepted).toBe(false);
 });
-it('exposes v3 snapshots, admits breaches only indoors and never grants remote camera disable', () => {
+it('exposes v3 snapshots, admits breaches only indoors and grants remote camera disable after breach', () => {
   const s = start();
   expect(s.mapSnapshot()).toMatchObject({ extraction: testMap.extraction, buildings: testMap.buildings });
   expect(s.snapshot().devices[0]).toMatchObject({ building: 'house', floor: 0 });
@@ -69,7 +69,7 @@ it('exposes v3 snapshots, admits breaches only indoors and never grants remote c
     facing: Math.PI / 2,
     fov: 1.55,
     range: 15,
-    actions: ['watch'],
+    actions: ['watch','disable'],
   });
   expect(s.snapshot().mission.objectives).toHaveLength(1);
   expect(s.completeHack('breach', 'house', result).accepted).toBe(false);
@@ -80,8 +80,8 @@ it('exposes v3 snapshots, admits breaches only indoors and never grants remote c
   expect(s.completeHack('breach', 'other', result).accepted).toBe(false);
   expect(s.completeHack('breach', 'house', result).accepted).toBe(true);
   expect(s.breachable).toBeNull();
-  expect(s.deviceActions('cam2')).toEqual(['watch']);
-  expect(s.requestDeviceAction('cam2', 'disable').accepted).toBe(false);
+  expect(s.deviceActions('cam2')).toEqual(['watch','disable']);
+  expect(s.requestDeviceAction('cam2', 'disable').accepted).toBe(true);
 });
 it('keeps only live watched fixes and validates tags against the current lens', () => {
   const s = start();

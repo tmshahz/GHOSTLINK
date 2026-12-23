@@ -163,6 +163,7 @@ function dataDrive(): THREE.Group {
 }
 
 const HELD: Record<Exclude<HeldItem, 'none'>, () => THREE.Group> = {
+  smoke: () => canister('noise'),
   'tranq-pistol': () => pistol(true),
   pistol: () => pistol(false),
   knife,

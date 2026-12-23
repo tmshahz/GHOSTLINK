@@ -56,10 +56,12 @@ it('merges spare ammo into a loud finite pistol and leaves a lasting body', () =
   s.step(0.01, { ...idle, use: true, aim: at(13, 18) });
   expect(s.player.inventory).toMatchObject([{ kind: 'pistol', count: 2 }]);
   expect(s.lastSounds[0].radius).toBeGreaterThan(35);
+  expect(s.guards.guards[0].staggered).toBe(true);
+  s.step(0.01, { ...idle, use: true, aim: at(13, 18) });
   advance(s, 92);
   expect(s.guards.guards[0]).toMatchObject({ dead: true, mood: 'down' });
 });
-it('a heavy sees farther, moves slower and withstands one shot', () => {
+it('a heavy sees farther, moves slower and withstands two body shots', () => {
   const s = kit('pistol', [{ ...subject, type: 'heavy', route: [at(18, 18)] }]);
   const g = s.guards.guards[0];
   advance(s, 0.2);
@@ -68,6 +70,9 @@ it('a heavy sees farther, moves slower and withstands one shot', () => {
   s.step(0.01, { ...idle, use: true, aim: at(18, 18) });
   expect(g.mood).not.toBe('down');
   expect(s.player.inventory[0].count).toBe(0);
+  s.player.inventory[0].count++;
+  s.step(0.01, { ...idle, use: true, aim: at(18, 18) });
+  expect(g.mood).not.toBe('down');
   s.player.inventory[0].count++;
   s.step(0.01, { ...idle, use: true, aim: at(18, 18) });
   expect(g.dead).toBe(true);
@@ -116,5 +121,6 @@ it('requires the operative to get clear of their own C4', () => {
   s.step(0.01, { ...idle, use: true });
   s.requestDeviceAction(s.items.charges[0].id, 'detonate');
   s.step(0.01, idle);
-  expect(s.mission.status).toBe('failed');
+  expect(s.mission.status).toBe('active');
+  expect(s.player.health).toBe(2);
 });

@@ -232,8 +232,8 @@ export class DevicesView {
     for (const c of sim.devices.cameras) {
       const { position: p, height } = c.def;
       const head = new THREE.Group();
-      const body = createProp('security-camera', { width: 0.48, height: 0.24, depth: 0.26 });
-      body.position.set(-0.23, -0.12, 0);
+      const body = createProp('security-camera', { width: 0.62, height: 2.55, depth: 0.34 });
+      body.position.set(-0.2,-2.22,0);
       const indicator = new THREE.Mesh(box, offMat);
       indicator.scale.set(0.08, 0.08, 0.14);
       indicator.position.set(0.045, 0, 0);
@@ -243,7 +243,8 @@ export class DevicesView {
       this.updates.push((focus) => {
         head.visible = distance(p, focus) < 48;
         head.rotation.y = -c.facing;
-        indicator.material = c.mode === 'online' ? offMat : onMat;
+        indicator.visible = c.mode === 'online';
+        head.rotation.z = indicator.visible ? -0.22 : -1.25;
       });
     }
 

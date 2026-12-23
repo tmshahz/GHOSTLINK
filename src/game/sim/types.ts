@@ -2,13 +2,33 @@
  * Runtime simulation types shared by the sim core, the AI/stealth systems and the renderer.
  * Angle convention: radians, direction = (cos a, sin a) in (x, z). See shared/events.ts.
  */
-import type { AlertLevel, InventoryItem, ItemKind, MissionStatus, NetworkZoneId, Stance, Vec2 } from '../../shared/events';
-import type { Point, Link, CameraDevice, DeviceDefinition, DoorDevice, LightDevice, TerminalDevice } from '../level/types';
+import type {
+  AlertLevel,
+  InventoryItem,
+  ItemKind,
+  MissionStatus,
+  NetworkZoneId,
+  Stance,
+  Vec2,
+} from '../../shared/events';
+import type {
+  Point,
+  Link,
+  CameraDevice,
+  DeviceDefinition,
+  DoorDevice,
+  LightDevice,
+  TerminalDevice,
+} from '../level/types';
 import type { World } from './world';
 
 export type GuardMood = 'patrol' | 'suspicious' | 'investigate' | 'search' | 'alert' | 'returning' | 'down';
 
 export interface PlayerState {
+  health: number;
+  maxHealth: number;
+  hit?: { at: number; from: Point };
+  marker?: { at: number; head: boolean };
   aiming: boolean;
   action?: { pose: 'takedown' | 'place' | 'throw'; until: number };
   travel?: { link: Link; start: number; duration: number };
@@ -32,6 +52,11 @@ export interface PlayerState {
 }
 
 export interface GuardState {
+  aimingAt?: number;
+  fired?: { at: number; target: Point };
+  wakes?: number;
+  coughing?: boolean;
+  heavy?: boolean;
   tagged?: boolean;
   dead?: boolean;
   staggered?: boolean;
@@ -108,9 +133,9 @@ export interface MissionState {
 }
 
 export type GuardStimulus =
-  | { kind: 'hit'; guardId: string; method: 'pistol' | 'knife' | 'knuckles' | 'c4' }
+  | { kind: 'hit'; guardId: string; head?: boolean; method: 'pistol' | 'knife' | 'knuckles' | 'c4' }
   | { kind: 'camera'; position: Point }
-  | { kind: 'dart'; guardId: string }
+  | { kind: 'dart'; guardId: string; head?: boolean }
   | { kind: 'emp'; position: Point; radius: number };
 
 export interface Prisoner {
@@ -138,7 +163,8 @@ export interface SimContext {
   lightAt(p: Point): number;
   alertLevel: AlertLevel;
   raiseAlert(level: AlertLevel, reason: string): void;
-  /** Ends the mission in failure (e.g. guard catches the player). */
+  damage(amount: number, from: Point, cause: string): boolean;
+  score(id: string, dead: boolean): void;
   failMission(reason: string): void;
   /** Zones Ghostlink controls. */
   zones: ReadonlySet<NetworkZoneId>;
@@ -151,6 +177,8 @@ export interface SimContext {
 
 /** Implemented in src/game/ai (Codex lane). */
 export interface GuardSystem {
+  threat: import('../../shared/events').Threat;
+  lastKnown: import('../../shared/events').CompanionSnapshot['lastKnown'];
   readonly guards: readonly GuardState[];
   update(dt: number, ctx: SimContext): void;
 }

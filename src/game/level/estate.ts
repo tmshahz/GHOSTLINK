@@ -212,7 +212,15 @@ patrol('Motor pool', [at(117, 56), at(150, 56)], out, 'heavy');
 patrol('Rear watch', [at(95, 8), at(145, 8)]);
 patrol('Orchard', [at(79, 46), at(79, 13)]);
 
-function building(id: string, name: string, x: number, z: number, w: number, h: number, rooms: Record<number, string[]>) {
+function building(
+  id: string,
+  name: string,
+  x: number,
+  z: number,
+  w: number,
+  h: number,
+  rooms: Record<number, string[]>,
+) {
   const main = id === 'house',
     depot = id === 'warehouse',
     pump = id === 'pumps';
@@ -372,6 +380,12 @@ building('pumps', 'Pump house', 170, 89, 38, 40, {
 });
 
 stash('tranq-darts', 119, 173, 5);
+stash('medkit', 118, 177);
+stash('medkit', 50, 130);
+stash('medkit', 189, 130);
+stash('medkit', 120, 49);
+stash('medkit', 120, 84);
+stash('medkit', 133, 41, 1);
 stash('knuckles', 122, 170);
 stash('noise-maker', 43, 105, 2);
 stash('noise-maker', 95, 137, 2);
@@ -399,7 +413,9 @@ export const estate: LevelDefinition = {
   guards,
   items,
   startingLoadout: [
-    { kind: 'tranq-pistol', amount: 8 },
+    { kind: 'tranq-pistol', amount: 12 },
+    { kind: 'pistol', amount: 12 },
+    { kind: 'smoke', amount: 3 },
     { kind: 'binoculars', amount: 1 },
   ],
   startingZones: [out],

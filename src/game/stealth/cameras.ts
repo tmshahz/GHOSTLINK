@@ -19,6 +19,7 @@ export function onFeed(ctx: Pick<SimContext, 'world'>, camera: CameraRuntime, g:
   return (
     Math.abs(up) <= (width * 9) / 16 &&
     Math.abs(d * Math.sin(off)) <= width &&
+    !ctx.world.obscured(def.position, g.position) &&
     ctx.world.hasLineOfSight(def.position, g.position, { lowCoverBlocks: g.mood === 'down' })
   );
 }

@@ -2,6 +2,8 @@
  * The authoritative mission simulation. Headless: no Three.js, no DOM.
  * The renderer reads from it; the phone bridge sends requests into it.
  */
+import { POINTS, REMOTE_HACK_SECONDS, REMOTE_HACK_COOLDOWN } from '../../shared/events';
+import { combat } from '../stealth/config';
 import type {
   AlertLevel,
   CommsMessage,
@@ -83,6 +85,7 @@ export const ITEM_ORDER: ItemKind[] = [
   'noise-maker',
   'emp',
   'c4',
+  'smoke',
 ];
 const PICKUP_RADIUS = 1.3;
 
@@ -106,6 +109,14 @@ export interface ActionResult {
 }
 
 export class Simulation {
+  score = 0;
+  private credited = new Set<string>();
+  private remote?: CameraRuntime;
+  get remoteHackReadyIn() {
+    if (!this.remote) return 0;
+    const left = this.remote.modeUntil + REMOTE_HACK_COOLDOWN - this.time;
+    return left < 1e-7 ? 0 : left;
+  }
   readonly world: World;
   readonly operation?: EstateMission;
   readonly stats = { kills: 0, knockouts: 0, alarms: 0, timesSpotted: 0, itemsUsed: 0 };
@@ -141,6 +152,8 @@ export class Simulation {
     this.world = new World(level);
     const spawn = this.world.findChar('P')[0] ?? { x: 1.5, z: 1.5 };
     this.player = {
+      health: combat.health,
+      maxHealth: combat.health,
       aiming: false,
       position: { ...spawn },
       velocity: { x: 0, z: 0 },
@@ -222,6 +235,7 @@ export class Simulation {
 
     this.trace = Math.max(0, this.trace - TRACE_DECAY_PER_SECOND * dt);
     this.lastSounds = this.pendingSounds;
+    if (this.mission.status !== 'active') return;
     if (this.operation) this.operation.check(input);
     else this.checkExit();
   }
@@ -256,7 +270,11 @@ export class Simulation {
         if ((rt as LightRuntime).empUntil !== undefined) return [];
         return ['toggle'];
       case 'camera':
-        return (rt as CameraRuntime).mode === 'online' ? ['watch'] : [];
+        return (rt as CameraRuntime).mode === 'online'
+          ? this.remoteHackReadyIn
+            ? ['watch']
+            : ['watch', 'disable']
+          : [];
       case 'door':
         if (def.isExit) return [];
         return (rt as DoorRuntime).locked ? ['unlock'] : ['lock'];
@@ -280,6 +298,14 @@ export class Simulation {
     if (this.items.charges.some((c) => c.id === deviceId)) return { accepted: this.items.trigger(deviceId, action) };
     const rt = this.devices.byId.get(deviceId);
     if (!rt) return { accepted: false, reason: 'unknown-device' };
+    if (action === 'disable' && rt.def.type === 'camera' && this.zones.has(rt.def.networkZone)) {
+      if (!this.deviceActions(deviceId).includes(action)) return { accepted: false, reason: 'cooldown' };
+      this.remote = rt as CameraRuntime;
+      this.remote.mode = 'disabled';
+      this.remote.modeUntil = this.time + REMOTE_HACK_SECONDS;
+      if (this.watchId === deviceId) this.watchId = null;
+      return { accepted: true };
+    }
     if (!this.deviceActions(deviceId).includes(action)) return { accepted: false, reason: 'no-access' };
 
     if (rt.def.type === 'light') {
@@ -288,7 +314,11 @@ export class Simulation {
       l.sinceToggle = 0;
       if (l.def.fuse)
         for (const peer of this.devices.lights) {
-          if (peer.def.networkZone === l.def.networkZone && sameFloor(peer.def.position, l.def.position) && !peer.empUntil) {
+          if (
+            peer.def.networkZone === l.def.networkZone &&
+            sameFloor(peer.def.position, l.def.position) &&
+            !peer.empUntil
+          ) {
             peer.on = l.on;
             peer.sinceToggle = 0;
           }
@@ -313,7 +343,11 @@ export class Simulation {
   get breachable() {
     const pos = this.player.position;
     const id = this.world.interiorAt(pos)?.id;
-    return this.mission.status === 'active' && !this.player.travel && id && this.world.isIndoor(pos) && !this.zones.has(id)
+    return this.mission.status === 'active' &&
+      !this.player.travel &&
+      id &&
+      this.world.isIndoor(pos) &&
+      !this.zones.has(id)
       ? id
       : null;
   }
@@ -356,6 +390,7 @@ export class Simulation {
     return (
       Math.cos(off) >= Math.cos(tolerance) &&
       Math.abs(pitch - (input.pitch ?? 0)) < tolerance + 0.55 / Math.max(d, 1) &&
+      !this.world.obscured(p.position, target) &&
       this.world.hasLineOfSight(p.position, target, { lowCoverBlocks: p.stance !== 'stand' })
     );
   }
@@ -468,6 +503,7 @@ export class Simulation {
     return this.pickups.find(
       (pk) =>
         !pk.taken &&
+        (pk.def.kind !== 'medkit' || this.player.health < this.player.maxHealth) &&
         sameFloor(pk.def.position, p) &&
         distance(p, pk.def.position) <= PICKUP_RADIUS &&
         this.world.hasLineOfSight(p, pk.def.position),
@@ -477,6 +513,11 @@ export class Simulation {
   private collect(pk: PickupRuntime) {
     pk.taken = true;
     const amount = pk.def.amount ?? 1;
+    if (pk.def.kind === 'medkit') {
+      this.player.health = this.player.maxHealth;
+      this.lastPickup = { text: 'Health restored', time: this.time };
+      return;
+    }
     this.addItem(pk.def.kind, amount);
     this.lastPickup = { text: `${ITEM_NAMES[pk.def.kind]}${amount > 1 ? ` ×${amount}` : ''}`, time: this.time };
     if (!this.player.equipped && pk.def.kind !== 'tranq-darts' && pk.def.kind !== 'pistol-ammo')
@@ -492,7 +533,9 @@ export class Simulation {
     const on = (q: Point) => sameFloor(p, q) && Math.abs(q.x - (tx + 0.5)) < 0.9 && Math.abs(q.z - (tz + 0.5)) < 0.9;
     const q = this.operation?.prisoner;
     return (
-      on(this.player.position) || (!!q && !q.rescued && on(q.position)) || this.guards.guards.some((g) => on(g.position))
+      on(this.player.position) ||
+      (!!q && !q.rescued && on(q.position)) ||
+      this.guards.guards.some((g) => on(g.position))
     );
   }
 
@@ -549,7 +592,10 @@ export class Simulation {
       if (def.type === 'light') state = { on: (rt as LightRuntime).on };
       if (def.type === 'camera') {
         const c = rt as CameraRuntime;
-        state = { mode: c.mode, secondsLeft: c.mode === 'online' ? 0 : Math.max(0, Math.ceil(c.modeUntil - this.time)) };
+        state = {
+          mode: c.mode,
+          secondsLeft: c.mode === 'online' ? 0 : Math.max(0, Math.ceil(c.modeUntil - this.time)),
+        };
       }
       if (def.type === 'door') state = { locked: (rt as DoorRuntime).locked };
       if (def.type === 'terminal') state = { inRange: this.player.accessPoint === def.id };
@@ -581,7 +627,11 @@ export class Simulation {
     }
     return {
       time: round(this.time, 1),
+      threat: this.guards.threat,
+      lastKnown: this.guards.lastKnown,
+      remoteHackReadyIn: this.remoteHackReadyIn,
       mission: {
+        score: this.score,
         status: this.mission.status,
         objective: this.operation?.stolen ? 'Return to the centre dock' : this.level.objective,
         ...(['failed', 'complete'].includes(this.mission.status) ? { stats: { ...this.stats } } : {}),
@@ -591,6 +641,8 @@ export class Simulation {
         ],
       },
       player: {
+        health: this.player.health,
+        maxHealth: this.player.maxHealth,
         position: { x: round(this.player.position.x, 2), z: round(this.player.position.z, 2) },
         building: this.world.interiorAt(this.player.position)?.id ?? null,
         floor: floorOf(this.player.position),
@@ -636,6 +688,15 @@ export class Simulation {
     this.onAlertChanged?.(level, reason);
   }
 
+  damage(amount: number, from: Point, cause: string) {
+    const p = this.player;
+    if (this.mission.status !== 'active' || (p.hit && this.time + 1e-7 < p.hit.at + combat.immunity)) return false;
+    p.health = Math.max(0, p.health - amount);
+    p.hit = { at: this.time, from: { ...from } };
+    if (!p.health) this.failMission(cause);
+    return true;
+  }
+
   failMission(reason: string): void {
     if (this.mission.status !== 'active') return;
     this.mission = { status: 'failed', reason };
@@ -668,6 +729,12 @@ export class Simulation {
         return sim.alertLevel;
       },
       raiseAlert: (l, r) => this.raiseAlert(l, r),
+      damage: (n, from, cause) => this.damage(n, from, cause),
+      score: (id, dead) => {
+        if (this.credited.has(id)) return;
+        this.credited.add(id);
+        this.score += dead ? POINTS.kill : POINTS.knockout;
+      },
       failMission: (r) => this.failMission(r),
       zones: this.zones,
       emitSound: (e) => this.pendingSounds.push({ ...e, time: this.time }),
@@ -858,7 +925,7 @@ export class Simulation {
   private updateDevices(dt: number) {
     for (const l of this.devices.lights) l.sinceToggle += dt;
     for (const c of this.devices.cameras) {
-      if (c.mode !== 'online' && this.time >= c.modeUntil) c.mode = 'online';
+      if (c.mode !== 'online' && this.time + 1e-7 >= c.modeUntil) c.mode = 'online';
       if (c.mode === 'online') {
         c.facing = c.def.facing + c.def.sweep * Math.sin((this.time / c.def.sweepPeriod) * Math.PI * 2);
       }
@@ -878,7 +945,14 @@ export class Simulation {
 }
 
 function buildDevices(level: LevelDefinition): DeviceRegistry {
-  const reg: DeviceRegistry = { lights: [], cameras: [], terminals: [], doors: [], byId: new Map(), defs: level.devices };
+  const reg: DeviceRegistry = {
+    lights: [],
+    cameras: [],
+    terminals: [],
+    doors: [],
+    byId: new Map(),
+    defs: level.devices,
+  };
   for (const def of level.devices) {
     switch (def.type) {
       case 'light': {

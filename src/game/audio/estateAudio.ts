@@ -91,6 +91,8 @@ export class EstateAudio {
   consumeStep(yaw: number) {
     if (!this.player) return;
     const { sim } = this;
+    if (sim.player.marker?.at===sim.time && sim.player.marker.head) this.player.play('strike',{gain:0.75,rate:1.7});
+    if (sim.player.hit?.at===sim.time) this.play('strike',0.88);
     for (const sound of sim.lastSounds) {
       if (sound.source === 'player' && (sound.category === 'footstep' || sound.category === 'sprint')) {
         const stance = sim.player.stance;
@@ -113,6 +115,8 @@ export class EstateAudio {
     let heard: { mix: ClipMix; mood: GuardState['mood']; index: number; priority: number } | undefined;
     for (let index = 0; index < sim.guards.guards.length; index++) {
       const guard = sim.guards.guards[index];
+      if(guard.fired?.at===sim.time) this.at('shot',guard.position,0.95,55,yaw);
+      if(guard.aimingAt===sim.time) this.at('place',guard.position,1,40,yaw);
       const previous = this.motion.get(guard.id);
       const state = { position: guard.position, stride: previous?.stride ?? index % 4 * 0.16, mood: guard.mood, bark: guard.bark };
       this.motion.set(guard.id, state);

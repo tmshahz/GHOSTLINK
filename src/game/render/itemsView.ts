@@ -13,6 +13,12 @@ function itemMesh(kind: ItemKind): THREE.Object3D {
   const g = new THREE.Group();
   const dark = std(0x15191d, 0.4, 0.6);
   switch (kind) {
+    case 'medkit': {
+      g.add(new THREE.Mesh(new THREE.BoxGeometry(.42,.31,.16),std(0xdad9c3)));
+      const cross=emissive(0x2ad697,1.6);
+      g.add(new THREE.Mesh(new THREE.BoxGeometry(.22,.065,.17),cross),new THREE.Mesh(new THREE.BoxGeometry(.065,.22,.17),cross));
+      break;
+    }
     case 'tranq-pistol': {
       const body = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.08, 0.06), dark);
       const grip = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.16, 0.05), dark);

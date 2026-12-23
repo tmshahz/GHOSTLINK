@@ -6,6 +6,7 @@ import { FEED_PITCH } from '../stealth/cameras';
 import { distance } from '../stealth/perception';
 import { Atmosphere } from './atmosphere';
 import { CameraRig } from './cameraRig';
+import { Signals } from './signals';
 import { Actor } from './characters';
 import { DevicesView } from './devicesView';
 import { FlashlightsView } from './flashlights';
@@ -33,6 +34,7 @@ export class GameView {
   private player = new Actor('operative');
   private guards: Actor[];
   private prisoner = new Actor('prisoner');
+  private signals:Signals;
   private effects: ItemsWithEffects;
   private cones: THREE.Mesh[] = [];
   private debug = false;
@@ -84,6 +86,7 @@ export class GameView {
     this.devices = new DevicesView(sim, this.quality);
     this.flashlights = new FlashlightsView(sim, this.quality);
     this.atmosphere = new Atmosphere(sim.world, this.quality.rainDrops);
+    this.signals=new Signals(sim); this.scene.add(this.signals.root);
     this.effects = new ItemsWithEffects(sim);
     this.scene.add(
       this.prisoner.rig.root,
@@ -136,6 +139,7 @@ export class GameView {
   }
 
   private prepare(focus: Point, dt: number, time: number, feed = false) {
+    this.signals.update(feed);
     const q = this.sim.operation?.prisoner;
     const root = this.prisoner.rig.root;
     root.visible = !!q && !q.rescued && distance(q.position, focus) < 65 && this.sim.world.hasLineOfSight(focus, q.position);
