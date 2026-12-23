@@ -284,11 +284,11 @@ export class DevicesView {
 
     // Match Simulation.lightAt() ground radius with a downward SpotLight cone
     const drop = Math.max(1.2, d.height - 0.1);
-    const angle = Math.min(Math.PI * 0.47, Math.atan2(d.radius * (isPole ? 1.04 : 1.12), drop));
-    const reach = Math.hypot(d.radius, drop) * 1.22;
+    const angle = Math.min(Math.PI * 0.485, Math.atan2(d.radius * (isPole ? 1.06 : 1.32), drop));
+    const reach = Math.hypot(d.radius, drop) * (isPole ? 1.24 : 1.36);
     slot.light.angle = angle;
-    slot.light.penumbra = isPole ? 0.68 : 0.62;
-    slot.light.decay = 1.45;
+    slot.light.penumbra = isPole ? 0.68 : 0.74;
+    slot.light.decay = isPole ? 1.45 : 1.32;
     slot.light.distance = reach;
 
     if (slot.shadowed) {
@@ -297,7 +297,7 @@ export class DevicesView {
     }
 
     // Calibrated so gameplay light pools read dramatically against near-black unlit areas
-    const scale = isPole ? 64 : d.position.floor === -1 ? 28 : 48;
+    const scale = isPole ? 64 : d.position.floor === -1 ? 30 : 54;
     slot.peakIntensity = d.intensity * scale;
   }
 

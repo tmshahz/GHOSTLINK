@@ -12,6 +12,7 @@ import { FlashlightsView } from './flashlights';
 import { ItemsWithEffects } from './itemEffects';
 import { LevelMesh } from './levelMesh';
 import { getQualityConfig, type QualityConfig } from './quality';
+import { MAX_REFL_LAMPS, type ReflectionLamp } from './surfaces';
 
 const BG_OUTDOOR = new THREE.Color(0x04080f);
 const BG_INDOOR = new THREE.Color(0x020407);
@@ -41,6 +42,16 @@ export class GameView {
   private rimLight: THREE.PointLight;
   private fog: THREE.FogExp2;
   private indoorBlend = 0;
+  private reflLamps: ReflectionLamp[] = Array.from({ length: MAX_REFL_LAMPS }, () => ({
+    x: 0,
+    y: -100,
+    z: 0,
+    intensity: 0,
+    r: 0,
+    g: 0,
+    b: 0,
+  }));
+  private reflTmpColor = new THREE.Color();
 
   constructor(
     private sim: Simulation,
@@ -143,7 +154,35 @@ export class GameView {
         q.following ? Math.min(1, Math.hypot(this.sim.player.velocity.x, this.sim.player.velocity.z) / 3) : 0,
       );
     }
-    this.level.update(focus, this.sim.items.dungeonDestroyed, this.sim.operation?.stolen);
+    // Gather nearest active outdoor lamps for wet-puddle & water reflections
+    let rCount = 0;
+    const nearLamps = this.sim.devices.lights
+      .filter((l) => l.on && l.def.fixture === 'pole' && distance(l.def.position, focus) < 52)
+      .sort((a, b) => distance(a.def.position, focus) - distance(b.def.position, focus));
+    for (let i = 0; i < MAX_REFL_LAMPS; i++) {
+      const slot = this.reflLamps[i];
+      const l = nearLamps[i];
+      if (l) {
+        this.reflTmpColor.setHex(l.def.color).lerp(new THREE.Color(0xff8e36), 0.55);
+        slot.x = l.def.position.x;
+        slot.y = elevation(l.def.position) + l.def.height;
+        slot.z = l.def.position.z;
+        slot.intensity = l.def.intensity * 1.4;
+        slot.r = this.reflTmpColor.r;
+        slot.g = this.reflTmpColor.g;
+        slot.b = this.reflTmpColor.b;
+        rCount++;
+      } else {
+        slot.intensity = 0;
+      }
+    }
+    this.level.update(
+      focus,
+      this.sim.items.dungeonDestroyed,
+      this.sim.operation?.stolen,
+      time,
+      rCount > 0 ? this.reflLamps : [],
+    );
     if (!feed) {
       this.devices.update(focus, dt, time);
       this.flashlights.update(focus, this.rig.camera.position, dt, time);
