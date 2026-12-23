@@ -38,3 +38,4 @@ Append-only. Add lines with `npm run log -- <agent> <task> "<message>"`. Newest 
 | 2026-12-20 22:21 | claude | 012 | second pass (owner asked): fixed operative waist gap + test, place names for cameras/lamps/doors, P no longer kicks a linked phone, phone end card with reason and stats, camera list by place; 158 tests, typecheck, build passed; merging to main |
 | 2026-12-24 01:09 | gemini | 013 | started on gemini/013-visual-overhaul |
 | 2026-12-24 02:01 | gemini | 013 | done, ready for review |
+| 2026-12-24 02:51 | claude | 013 | reviewed and merged gemini/013-visual-overhaul into main |
