@@ -359,7 +359,7 @@ function dressTorso(kind: CharacterKind, hips: THREE.Object3D, spine: THREE.Obje
   }
 
   if (kind === 'operative') {
-    // Fitted stealth rig, diagonal harness strap, front mag pouches, sleek Ghostlink spine pack + cyan core bar
+    // Fitted stealth rig and front magazine pouches
     spine.add(mesh(boxGeo(), look.vest, 0.23, 0.27, 0.34, 0.015, 0.28, 0));
     // Front tactical magazine pouches (3 across chest)
     for (const z of [-0.095, 0, 0.095]) {
@@ -370,12 +370,6 @@ function dressTorso(kind: CharacterKind, hips: THREE.Object3D, spine: THREE.Obje
     spine.add(mesh(boxGeo(), look.leather, 0.235, 0.045, 0.05, 0.01, 0.455, 0.12));
     spine.add(mesh(sphGeo(8, 6), look.clothDark, 0.145, 0.11, 0.13, 0, 0.43, -0.22));
     spine.add(mesh(sphGeo(8, 6), look.clothDark, 0.145, 0.11, 0.13, 0, 0.43, 0.22));
-    // Tapered stealth spine pack with bright cyan Ghostlink core indicator (always readable from behind!)
-    addTilted(spine, boxGeo(), look.clothDark, 0.14, 0.36, 0.24, -0.175, 0.28, 0, 0, 0, 0.05);
-    addTilted(spine, boxGeo(), look.vest, 0.08, 0.14, 0.2, -0.215, 0.18, 0, 0, 0, 0.05);
-    addTilted(spine, boxGeo(), look.accent, 0.022, 0.24, 0.032, -0.25, 0.3, 0, 0, 0, 0.05);
-    // Compact radio whip on left shoulder of pack
-    addTilted(spine, cylGeo(6), look.metal, 0.01, 0.24, 0.01, -0.18, 0.54, -0.095, 0, 0, 0.15);
   } else if (kind === 'guard') {
     // Bulky patrol plate carrier, front pouches, shoulder radio with whip & red status LED
     spine.add(mesh(boxGeo(), look.vest, 0.27, 0.31, 0.39, 0.015, 0.28, 0));
