@@ -101,11 +101,8 @@ export class DevicesView {
   private slots: LampSlot[] = [];
   private lampVisuals: LampVisual[] = [];
   private updates: ((focus: Point) => void)[] = [];
-  private torch: THREE.SpotLight;
-  private torchTarget = new THREE.Object3D();
   private desired = new Set<LightRuntime>();
   private assignedSet = new Set<LightRuntime>();
-  private _dir = new THREE.Vector3();
 
   constructor(
     private sim: Simulation,
@@ -136,19 +133,6 @@ export class DevicesView {
         peakIntensity: 0,
       });
     }
-
-    // Player flashlight (Step 2 will enhance beam + volume + guard flashlights)
-    this.torch = new THREE.SpotLight(0xdaf0ff, 0, 18, 0.42, 0.58, 1.45);
-    this.torch.target = this.torchTarget;
-    if (quality.torchShadow) {
-      this.torch.castShadow = true;
-      this.torch.shadow.mapSize.set(quality.torchShadowSize, quality.torchShadowSize);
-      this.torch.shadow.bias = -0.0005;
-      this.torch.shadow.normalBias = 0.025;
-      this.torch.shadow.camera.near = 0.25;
-      this.torch.shadow.camera.far = 19;
-    }
-    this.group.add(this.torch, this.torchTarget);
 
     const blobTex = softBlobTexture();
 
@@ -547,14 +531,5 @@ export class DevicesView {
       }
       slot.light.intensity = slot.assigned ? slot.peakIntensity * slot.weight * flick : 0;
     }
-
-    // 3. Player flashlight (basic positioning here; full beam + guard flashlights in Step 2)
-    const p = this.sim.player;
-    this.torch.intensity = p.flashlight ? 110 : 0;
-    const h = p.stance === 'stand' ? 1.44 : p.stance === 'crouch' ? 0.96 : 0.42;
-    this.torch.position.set(p.position.x, elevation(p.position) + h, p.position.z);
-    this._dir.set(Math.cos(p.facing), -0.15, Math.sin(p.facing));
-    this.torchTarget.position.copy(this.torch.position).add(this._dir);
-    this.torchTarget.updateMatrixWorld();
   }
 }

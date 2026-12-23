@@ -8,6 +8,7 @@ import { Atmosphere } from './atmosphere';
 import { CameraRig } from './cameraRig';
 import { Actor } from './characters';
 import { DevicesView } from './devicesView';
+import { FlashlightsView } from './flashlights';
 import { ItemsWithEffects } from './itemEffects';
 import { LevelMesh } from './levelMesh';
 import { getQualityConfig, type QualityConfig } from './quality';
@@ -24,6 +25,7 @@ export class GameView {
   readonly quality: QualityConfig = getQualityConfig();
   private level: LevelMesh;
   private devices: DevicesView;
+  private flashlights: FlashlightsView;
   private atmosphere: Atmosphere;
   private player = new Actor('operative');
   private guards: Actor[];
@@ -67,6 +69,7 @@ export class GameView {
 
     this.level = new LevelMesh(sim.world);
     this.devices = new DevicesView(sim, this.quality);
+    this.flashlights = new FlashlightsView(sim, this.quality);
     this.atmosphere = new Atmosphere(sim.world);
     this.effects = new ItemsWithEffects(sim);
     this.scene.add(
@@ -74,6 +77,7 @@ export class GameView {
       this.player.rig.root,
       this.level.group,
       this.devices.group,
+      this.flashlights.group,
       this.atmosphere.group,
       this.effects.group,
     );
@@ -140,7 +144,12 @@ export class GameView {
       );
     }
     this.level.update(focus, this.sim.items.dungeonDestroyed, this.sim.operation?.stolen);
-    if (!feed) this.devices.update(focus, dt, time);
+    if (!feed) {
+      this.devices.update(focus, dt, time);
+      this.flashlights.update(focus, this.rig.camera.position, dt, time);
+    } else {
+      this.flashlights.update(focus, this.lens.position, 0.05, time);
+    }
     this.sim.guards.guards.forEach((g, i) => {
       const actor = this.guards[i];
       actor.rig.root.visible = distance(g.position, focus) < 78 && this.sim.world.hasLineOfSight(focus, g.position);
