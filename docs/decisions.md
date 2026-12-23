@@ -31,3 +31,12 @@ Short record of choices made while building, with the reason. Newest last. Brief
 | 25 | Lethal options allowed (pistol, knife, C4) alongside non-lethal (supersedes #14). Non-lethal runs become a challenge later. | Owner's direction. |
 | 26 | Camera feeds are small JPEG frames rendered by the laptop and sent at 4 Hz over the relay. | No second 3D renderer on the phone; fine on local Wi-Fi. |
 | 27 | Ownership from 2026-12-20: Codex = game (`src/game/**`), Grok = models (`src/game/render/models/**`), Claude = phone, contract, relay, orchestration and merges. | Owner wants the strongest available model on the game and Claude on the phone. |
+| 28 | Five hits to die; guards shoot after a visible warning; being touched costs health and never ends the mission. Medkits heal fully. | Owner could not finish the mission. |
+| 29 | Headshots drop any guard. Body: 2 darts or 2 rounds (heavies 3). Sleep lasts 45 s. Smoke grenades hold guards helpless. Start with tranq, pistol, binoculars and 3 smokes. | Owner's direction. |
+| 30 | Any camera in a controlled network can be switched off remotely for 6 s, one at a time (changes "viewing is not controlling" in #24). The close-up quick hack stays as the stronger option. | Having to stand within 3 m made no sense in play. |
+| 31 | An alert ring (alert, evasion, caution, clear) calms down again, separate from `alertLevel`. The HUD fades when not needed. | Metal Gear-style feedback without a permanent HUD. |
+| 32 | Score: 100 per knockout, 50 per kill, once per guard. | Rewards non-lethal play. |
+| 33 | The prisoner is in a locked cage: colonel's key, or the phone after a breach. No guards or cameras in the dungeon. | Owner's direction. |
+| 34 | Signal Weave is replaced by a much simpler breach game. Shutter stays. | Owner: too complicated and messy. |
+| 35 | Art direction: `art direction/revision-02`. Operative in pakol and long black coat, 1.68 m, no backpack or lights on his body. | Owner's art. |
+| 36 | Comms tab is reserved for story calls that will pause the game. Not built yet. | Owner's plan for cutscenes. |

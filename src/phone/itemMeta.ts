@@ -11,6 +11,8 @@ export const ITEM_HINT: Record<ItemKind, string> = {
   'noise-maker': 'Throw it, or place it and fire it from the phone.',
   emp: 'Throw it, or place it and trigger it from the phone: cameras and lights go dark nearby.',
   c4: 'Place it on the laptop, detonate it from the phone. Lethal near the blast.',
+  smoke: 'Throw it. Guards caught in the cloud are helpless until it clears.',
+  medkit: 'Heals you to full when you pick it up.',
 };
 
 export const ITEM_SHORT: Record<ItemKind, string> = {
@@ -24,6 +26,8 @@ export const ITEM_SHORT: Record<ItemKind, string> = {
   knuckles: 'KNUCKLES',
   binoculars: 'BINOCS',
   c4: 'C4',
+  smoke: 'SMOKE',
+  medkit: 'MEDKIT',
 };
 
 /** What the count means for an item. */

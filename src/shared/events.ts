@@ -40,7 +40,11 @@ export type ItemKind =
   | 'binoculars'
   | 'noise-maker'
   | 'emp'
-  | 'c4';
+  | 'c4'
+  /** Thrown smoke grenade. */
+  | 'smoke'
+  /** Pickup only: heals to full when collected, never enters the inventory. */
+  | 'medkit';
 
 /** Floor index inside a building: -1 basement, 0 ground, 1 first floor, ... Outdoors is 0. */
 export type FloorIndex = number;
@@ -99,7 +103,8 @@ export interface DeviceSnapshot {
   /** Device-specific state, e.g. { on: true } for lights, { mode: 'disabled', secondsLeft: 12 } for cameras. */
   state: Record<string, string | number | boolean>;
   /** Actions the phone may currently request with REQUEST_DEVICE_ACTION. Empty if the zone is not controlled.
-   *  v3 examples: light 'toggle', door 'unlock'/'lock', camera 'watch', charge 'detonate'/'activate'/'trigger'. */
+   *  v3 examples: light 'toggle', door 'unlock'/'lock', camera 'watch', charge 'detonate'/'activate'/'trigger'.
+   *  014/015: camera 'disable' = the remote hack, off for REMOTE_HACK_SECONDS. Listed only while it can be used now. */
   actions: string[];
   /** v3: building id, or null outdoors. */
   building?: string | null;
@@ -146,6 +151,10 @@ export interface CompanionSnapshot {
     stats?: { kills: number; knockouts: number; alarms: number; timesSpotted: number; itemsUsed: number };
     /** Why it ended, e.g. "Caught by Dispatch detail". Only after failure (and success if the game says). */
     reason?: string;
+    /** 014: points so far (see POINTS). */
+    score?: number;
+    /** 014: the desktop game is paused. Requests are refused with reason 'paused'. */
+    paused?: boolean;
   };
   player: {
     position: Vec2;
@@ -164,12 +173,21 @@ export interface CompanionSnapshot {
     activity?: 'idle' | 'moving' | 'climbing' | 'crawling' | 'aiming' | 'escorting' | 'hacking';
     /** Room id the operative is in, or null outdoors. */
     room: string | null;
+    /** 014: hits left and the maximum. Absent on older games: hide the health display. */
+    health?: number;
+    maxHealth?: number;
     /** Personal flashlight on (makes the operative easier to see). */
     flashlight: boolean;
     inventory: InventoryItem[];
     equipped: ItemKind | null;
   };
   alertLevel: AlertLevel;
+  /** 014: the live alert ring. Unlike alertLevel, it calms down again. */
+  threat?: Threat;
+  /** 014: where the guards last saw the operative, while they are still looking. Null when nobody is. */
+  lastKnown?: { position: Vec2; floor: FloorIndex; at: number } | null;
+  /** 014: seconds until the next remote camera hack is ready (0 = ready). */
+  remoteHackReadyIn?: number;
   /** Network trace 0..100. */
   trace: number;
   /** Zones Ghostlink currently controls. */
@@ -178,6 +196,26 @@ export interface CompanionSnapshot {
   /** Only enemies Ghostlink has earned information about. Never the full guard list. */
   enemies: TrackedEnemy[];
 }
+
+/**
+ * 014: what the guards as a whole are doing.
+ *  - 'alert': someone sees and hunts the operative (red, flashing, full ring)
+ *  - 'evasion': sight lost, still hunting (red ring empties counterclockwise)
+ *  - 'caution': suspicious or searching (amber ring empties counterclockwise)
+ *  - 'clear': nobody is looking (green, then hidden)
+ */
+export interface Threat {
+  phase: 'clear' | 'caution' | 'evasion' | 'alert';
+  /** How full the ring is, 1..0. */
+  remaining: number;
+}
+
+/** 014: how long a remote camera hack lasts, and the wait after the camera comes back. Seconds of game time. */
+export const REMOTE_HACK_SECONDS = 6;
+export const REMOTE_HACK_COOLDOWN = 4;
+
+/** 014: points per guard. */
+export const POINTS = { knockout: 100, kill: 50 } as const;
 
 /** v3: 'breach' unlocks a whole building's network; 'camera' is the quick hack that switches one camera off. */
 export type HackKind = 'breach' | 'camera';

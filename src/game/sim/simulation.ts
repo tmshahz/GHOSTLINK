@@ -70,6 +70,8 @@ export const ITEM_NAMES: Record<ItemKind, string> = {
   knuckles: 'Knuckle duster',
   binoculars: 'Binoculars',
   c4: 'C4 charge',
+  smoke: 'Smoke grenade',
+  medkit: 'Medkit',
 };
 /** Order items appear in the kit (keys 1-9). */
 export const ITEM_ORDER: ItemKind[] = [

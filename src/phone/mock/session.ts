@@ -101,6 +101,8 @@ const ITEM_NAMES: Record<ItemKind, string> = {
   'noise-maker': 'Noise-maker',
   emp: 'EMP charge',
   c4: 'C4 charge',
+  smoke: 'Smoke grenade',
+  medkit: 'Medkit',
 };
 const ITEM_ORDER: ItemKind[] = ['tranq-pistol', 'pistol', 'knife', 'knuckles', 'binoculars', 'noise-maker', 'emp', 'c4'];
 const CHARGE_ACTION = { c4: 'detonate', 'noise-maker': 'activate', emp: 'trigger' } as const;

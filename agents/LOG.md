@@ -39,3 +39,4 @@ Append-only. Add lines with `npm run log -- <agent> <task> "<message>"`. Newest 
 | 2026-12-24 01:09 | gemini | 013 | started on gemini/013-visual-overhaul |
 | 2026-12-24 02:01 | gemini | 013 | done, ready for review |
 | 2026-12-24 02:51 | claude | 013 | reviewed and merged gemini/013-visual-overhaul into main |
+| 2026-12-24 04:45 | claude | 014 | cards 014 (Codex, game) and 015 (Claude, phone) ready; contract fields added |

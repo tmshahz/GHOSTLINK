@@ -33,6 +33,8 @@ Statuses: `ready` → `in progress` → `review` → `merged` (or `blocked` / `d
 
 Agents can run in parallel when their cards' **file lanes don't overlap**. Each card lists its lane, and `BOARD.md` shows which tasks can run together. Two agents must never edit the same files at the same time. If an agent needs something outside its lane, it writes that in its report instead of editing.
 
+**Since 2026-12-24 the owner prefers one folder:** agents work directly on `main` in `GhostLink/`, with no worktrees or new branches. The card says so and lists the shared-folder rules (commit by path, never stash, reset or switch). Where a card says this, it overrides the branch steps on this page.
+
 ## Rules for every agent
 
 - Read `AGENTS.md` (architecture, conventions) before your card.
