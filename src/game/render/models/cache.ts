@@ -45,6 +45,9 @@ export function boxGeo(): THREE.BufferGeometry {
 export function cylGeo(seg = 8): THREE.BufferGeometry {
   return geo(`cyl${seg}`, () => new THREE.CylinderGeometry(0.5, 0.5, 1, seg, 1, false));
 }
+export function taperGeo(top = 0.5, bot = 0.38, seg = 8): THREE.BufferGeometry {
+  return geo(`taper:${top}:${bot}:${seg}`, () => new THREE.CylinderGeometry(top, bot, 1, seg, 1, false));
+}
 export function coneGeo(seg = 8): THREE.BufferGeometry {
   return geo(`cone${seg}`, () => new THREE.ConeGeometry(0.5, 1, seg, 1, false));
 }
@@ -79,6 +82,48 @@ export function std(
   if (!m) {
     m = new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra });
     mats.set(key, m);
+    cachedMats.add(m);
+  }
+  return m;
+}
+
+/** Standard material with a subtle grazing-angle silhouette rim so characters remain readable in pitch darkness. */
+export function rimStd(
+  key: string,
+  color: number,
+  roughness = 0.82,
+  metalness = 0.06,
+  rimHex = 0x2b4e6e,
+  rimStrength = 0.22,
+): THREE.MeshStandardMaterial {
+  const fullKey = `rim:${key}`;
+  let m = mats.get(fullKey) as THREE.MeshStandardMaterial | undefined;
+  if (!m) {
+    m = new THREE.MeshStandardMaterial({ color, roughness, metalness });
+    const rimCol = new THREE.Color(rimHex);
+    m.customProgramCacheKey = () => `ghostlink-char-rim-${rimHex}-${rimStrength}`;
+    m.onBeforeCompile = (shader) => {
+      shader.uniforms.uRimCol = { value: rimCol };
+      shader.uniforms.uRimStr = { value: rimStrength };
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          /* glsl */ `
+          #include <common>
+          uniform vec3 uRimCol;
+          uniform float uRimStr;
+          `,
+        )
+        .replace(
+          '#include <opaque_fragment>',
+          /* glsl */ `
+          float charRim = pow(1.0 - clamp(abs(dot(normalize(normal), normalize(vViewPosition))), 0.0, 1.0), 2.8);
+          outgoingLight += uRimCol * (charRim * uRimStr);
+          #include <opaque_fragment>
+          `,
+        );
+    };
+    mats.set(fullKey, m);
     cachedMats.add(m);
   }
   return m;

@@ -36,3 +36,5 @@ Append-only. Add lines with `npm run log -- <agent> <task> "<message>"`. Newest 
 | 2026-12-20 21:04 | claude | 011 | done on claude/011-phone-v2: v3 mock estate, map with floors and tap actions, camera feeds with tagging, kit triggers, breach, Shutter quick hack, relay cap 1 MiB. 100 tests, typecheck and build green. Report: reports/011-claude-phone-v2.md |
 | 2026-12-20 21:19 | claude | 012 | review of 007-011 on review/merge-007-011: phone synced to the game legend, v2 leftovers dropped, feed-after-retry fixed; real game + phone playtest (map, feeds, tag, breach, Shutter, C4); 156 tests, typecheck and build passed; waiting for owner OK to merge |
 | 2026-12-20 22:21 | claude | 012 | second pass (owner asked): fixed operative waist gap + test, place names for cameras/lamps/doors, P no longer kicks a linked phone, phone end card with reason and stats, camera list by place; 158 tests, typecheck, build passed; merging to main |
+| 2026-12-24 01:09 | gemini | 013 | started on gemini/013-visual-overhaul |
+| 2026-12-24 02:01 | gemini | 013 | done, ready for review |
