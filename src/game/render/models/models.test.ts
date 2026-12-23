@@ -87,6 +87,26 @@ describe('character kit', () => {
     }
   });
 
+  it('bends knees backwards (never forwards) and keeps feet near the ground', () => {
+    const footWorld = new THREE.Vector3();
+    for (const name of POSE_NAMES) {
+      const rig = createCharacter('operative');
+      for (let i = 1; i <= 90; i++) rig.pose(name, i / 60, name === 'run' ? 1 : 0.6);
+      expect(rig.joints.shinL.rotation.z, `${name} shinL`).toBeLessThanOrEqual(0.001);
+      expect(rig.joints.shinR.rotation.z, `${name} shinR`).toBeLessThanOrEqual(0.001);
+      if (name === 'idle' || name === 'crouch-idle' || name === 'hide' || name === 'place') {
+        rig.root.updateMatrixWorld(true);
+        footWorld.set(0, -0.48, 0).applyMatrix4(rig.joints.shinL.matrixWorld);
+        expect(footWorld.y, `${name} left foot Y`).toBeGreaterThan(-0.08);
+        expect(footWorld.y, `${name} left foot Y`).toBeLessThan(0.1);
+        footWorld.set(0, -0.48, 0).applyMatrix4(rig.joints.shinR.matrixWorld);
+        expect(footWorld.y, `${name} right foot Y`).toBeGreaterThan(-0.08);
+        expect(footWorld.y, `${name} right foot Y`).toBeLessThan(0.1);
+      }
+      rig.dispose();
+    }
+  });
+
   it('dispose frees owned resources and does not throw twice', () => {
     const rig = createCharacter('guard');
     rig.hold('pistol');
