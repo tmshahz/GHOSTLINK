@@ -1,4 +1,12 @@
 :root {
+  --black: #0b0d11;
+  --raise: #14171c;
+  --stone: #c9b79c;
+  --stone-dim: #8f8675;
+  --cyan: #22d0da;
+  --cyan-line: rgba(34, 208, 218, 0.45);
+  --red: #e5383b;
+  --title: 700 18px/1.1 'DIN Condensed', 'Avenir Next Condensed', 'Roboto Condensed', 'sans-serif-condensed', 'Arial Narrow', sans-serif;
   --ghost: #2ad4ff;
   --hostile: #ff3b30;
   --amber: #ffa53a;

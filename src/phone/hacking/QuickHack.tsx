@@ -1,5 +1,5 @@
 /**
- * Shutter: the quick camera hack view. Same props shape as SignalWeave so the app can
+ * Shutter: the quick camera hack view. Same props shape as Breach so the app can
  * treat both hacks alike. Rules live in shutter.ts.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -21,7 +21,6 @@ import {
   timedOut,
   type ShutterRun,
 } from './shutter';
-import './weave.css';
 import './shutter.css';
 
 export interface QuickHackProps {
@@ -141,10 +140,10 @@ export function QuickHack({ seed, targetName, onStart, onFinish, onAbort }: Quic
     <section className={`shutter panel ghost ${flashOn ?? ''}`}>
       <div className="shutter-head">
         <div>
-          <div className="weave-kicker">QUICK HACK · SHUTTER</div>
-          <div className="weave-target">CAMERA → {targetName}</div>
+          <div className="shutter-kicker">QUICK HACK · SHUTTER</div>
+          <div className="shutter-target">CAMERA → {targetName}</div>
         </div>
-        <div className="weave-clock">{(left / 1000).toFixed(1)}s</div>
+        <div className="shutter-clock">{(left / 1000).toFixed(1)}s</div>
       </div>
       <div className="shutter-time" aria-hidden>
         <span style={{ width: `${(left / TIME_LIMIT_MS) * 100}%` }} className={left < 2500 ? 'low' : ''} />
@@ -208,9 +207,9 @@ export function QuickHack({ seed, targetName, onStart, onFinish, onAbort }: Quic
             <i key={i} className={(run?.misses ?? 0) > i ? 'x' : ''} />
           ))}
         </div>
-        <p className="weave-hint">{intro ? 'Locking on…' : ended ? 'Done.' : 'Tap anywhere when the sweep crosses the bright gap.'}</p>
+        <p className="shutter-hint">{intro ? 'Locking on…' : ended ? 'Done.' : 'Tap anywhere when the sweep crosses the bright gap.'}</p>
       </div>
-      <div className="weave-actions">
+      <div className="shutter-actions">
         <button
           type="button"
           className="abort"

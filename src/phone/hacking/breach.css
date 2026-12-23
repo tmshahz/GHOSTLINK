@@ -1,0 +1,151 @@
+.breach {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.breach-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.breach-head h1 {
+  margin: 0;
+  font: var(--title);
+  font-size: 26px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--stone);
+}
+.breach-rounds {
+  display: flex;
+  gap: 6px;
+}
+.breach-rounds i {
+  width: 22px;
+  height: 8px;
+  border: 1px solid var(--stone-dim);
+}
+.breach-rounds i.now {
+  border-color: var(--cyan);
+}
+.breach-rounds i.won {
+  background: var(--cyan);
+  border-color: var(--cyan);
+}
+.breach-trace {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  color: var(--stone-dim);
+}
+.breach-trace > div {
+  flex: 1;
+  height: 6px;
+  background: var(--raise);
+  overflow: hidden;
+}
+.breach-trace i {
+  display: block;
+  height: 100%;
+  background: var(--red);
+  transform-origin: left;
+  transition: transform 0.25s ease-out;
+}
+.breach-signal {
+  flex: 1;
+  min-height: 130px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 16px;
+}
+.breach-word {
+  font: var(--title);
+  font-size: 30px;
+  letter-spacing: 0.12em;
+  text-align: center;
+  color: var(--stone);
+}
+.breach.input .breach-word,
+.breach.good .breach-word {
+  color: var(--cyan);
+}
+.breach.bad .breach-word {
+  color: var(--red);
+}
+.breach-slots {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+.breach .slot {
+  flex: 1;
+  max-width: 96px;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-bottom: 3px solid var(--stone-dim);
+  color: var(--stone);
+}
+.breach .slot svg {
+  width: 74%;
+  height: 74%;
+}
+.breach .slot.lit {
+  border-bottom-color: var(--stone);
+}
+.breach .slot.entered {
+  color: var(--cyan);
+  border-color: var(--cyan);
+}
+.breach .slot.wrong {
+  color: var(--red);
+  border-color: var(--red);
+}
+.breach-pad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.breach-pad button {
+  height: clamp(84px, 14.5dvh, 124px);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  color: var(--cyan);
+  background: var(--raise);
+  border: 1px solid var(--cyan-line);
+  touch-action: none;
+}
+.breach-pad svg {
+  width: 52px;
+  height: 52px;
+}
+.breach.show .breach-pad button,
+.breach.bad .breach-pad button {
+  color: var(--stone-dim);
+  border-color: var(--line);
+}
+.breach-pad button:active {
+  color: var(--black);
+  background: var(--cyan);
+}
+.breach-out {
+  min-height: 52px;
+  font: var(--title);
+  font-size: 18px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--stone);
+  background: transparent;
+  border: 1px solid var(--line);
+}

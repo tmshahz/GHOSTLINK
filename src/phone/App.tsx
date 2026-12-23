@@ -1,13 +1,13 @@
 /**
  * Ghostlink companion v2 (docs/vision-v2.md §6): Map, Cameras, Kit, plus simple Comms and
- * Intel. The building breach (Signal Weave) and the quick camera hack (Shutter) open over
+ * Intel. The building breach (Signal) and the quick camera hack (Shutter) open over
  * everything. Mock replay at ?mock=1, real link through useGhostlink.
  */
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { HackResult } from '../shared/events';
 import { CamerasScreen } from './cameras/CamerasScreen';
+import { Breach } from './hacking/Breach';
 import { QuickHack } from './hacking/QuickHack';
-import { SignalWeave } from './hacking/SignalWeave';
 import { IconBreach, IconCams, IconComms, IconIntel, IconKit, IconMap } from './icons';
 import { KitScreen } from './kit/KitScreen';
 import { MapScreen, type MapFocus } from './map/MapScreen';
@@ -228,9 +228,10 @@ export function Companion({ g, code, onReset, onRetry }: { g: GhostlinkState; co
     const b = buildingById(map, breach.building);
     overlay = (
       <div className="hack-stage">
-        <SignalWeave
+        <Breach
           seed={breach.seed}
-          targetName={`${b?.name ?? breach.building} network`}
+          targetName={b?.name ?? breach.building}
+          paused={s.mission.paused}
           onStart={() => g.send({ type: 'PHONE_ENGAGED', mode: 'hack' })}
           onAbort={() => {
             setBreach(null);

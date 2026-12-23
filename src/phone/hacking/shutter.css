@@ -1,9 +1,9 @@
 .shutter {
-  --ghost: #2ad4ff;
-  --hostile: #ff3b30;
-  --amber: #ffa53a;
-  --ink: #d3dde6;
-  --dim: #6d7a86;
+  --ghost: #22d0da;
+  --hostile: #e5383b;
+  --amber: #c0853f;
+  --ink: #c9b79c;
+  --dim: #8f8675;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -14,11 +14,11 @@
   transition: box-shadow 0.2s, border-color 0.2s;
 }
 .shutter.hit {
-  box-shadow: 0 0 28px rgba(42, 212, 255, 0.35);
+  box-shadow: 0 0 28px rgba(34, 208, 218, 0.35);
 }
 .shutter.miss {
-  border-color: rgba(255, 59, 48, 0.8);
-  box-shadow: 0 0 28px rgba(255, 59, 48, 0.35);
+  border-color: rgba(229, 56, 59, 0.8);
+  box-shadow: 0 0 28px rgba(229, 56, 59, 0.35);
   animation: shutter-shake 0.18s linear;
 }
 @keyframes shutter-shake {
@@ -34,7 +34,7 @@
 .shutter-time {
   height: 6px;
   background: #071018;
-  border: 1px solid rgba(42, 212, 255, 0.2);
+  border: 1px solid rgba(34, 208, 218, 0.2);
 }
 .shutter-time span {
   display: block;
@@ -53,9 +53,9 @@
   max-height: 52dvh;
   margin: 0 auto;
   padding: 0;
-  border: 1px solid rgba(42, 212, 255, 0.22);
+  border: 1px solid rgba(34, 208, 218, 0.22);
   background:
-    radial-gradient(circle at 50% 50%, rgba(42, 212, 255, 0.06), transparent 60%),
+    radial-gradient(circle at 50% 50%, rgba(34, 208, 218, 0.06), transparent 60%),
     #05080c;
   color: inherit;
   touch-action: none;
@@ -75,18 +75,18 @@
   stroke-dasharray: 3 6;
 }
 .shutter .ring.active {
-  stroke: rgba(42, 212, 255, 0.18);
+  stroke: rgba(34, 208, 218, 0.18);
 }
 .shutter .ring.locked {
   stroke: var(--ghost);
-  filter: drop-shadow(0 0 6px rgba(42, 212, 255, 0.7));
+  filter: drop-shadow(0 0 6px rgba(34, 208, 218, 0.7));
 }
 .shutter .gap {
   fill: none;
   stroke: var(--ghost);
   stroke-width: 14;
   stroke-linecap: butt;
-  filter: drop-shadow(0 0 8px rgba(42, 212, 255, 0.9));
+  filter: drop-shadow(0 0 8px rgba(34, 208, 218, 0.9));
 }
 .shutter .sweep line {
   stroke: #fff;
@@ -104,14 +104,14 @@
 }
 .shutter .lens-ring {
   fill: #071017;
-  stroke: rgba(42, 212, 255, 0.4);
+  stroke: rgba(34, 208, 218, 0.4);
   stroke-width: 2;
 }
 .shutter .lens {
   transition: r 0.25s ease-out;
 }
 .shutter .blade {
-  stroke: rgba(42, 212, 255, 0.35);
+  stroke: rgba(34, 208, 218, 0.35);
   stroke-width: 1.5;
 }
 .shutter .lens-text {
@@ -131,12 +131,12 @@
   letter-spacing: 0.28em;
   font-size: 18px;
   color: var(--ghost);
-  text-shadow: 0 0 18px rgba(42, 212, 255, 0.55);
+  text-shadow: 0 0 18px rgba(34, 208, 218, 0.55);
   pointer-events: none;
 }
 .shutter-end.failed {
   color: var(--hostile);
-  text-shadow: 0 0 18px rgba(255, 59, 48, 0.5);
+  text-shadow: 0 0 18px rgba(229, 56, 59, 0.5);
 }
 .shutter-end small {
   font-size: 11px;
@@ -156,11 +156,39 @@
 .shutter .misses i {
   width: 10px;
   height: 10px;
-  border: 1px solid rgba(255, 59, 48, 0.5);
+  border: 1px solid rgba(229, 56, 59, 0.5);
 }
 .shutter .misses i.x {
   background: var(--hostile);
 }
-.shutter .weave-actions {
-  grid-template-columns: 1fr;
+.shutter-kicker {
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  color: var(--dim);
+}
+.shutter-target {
+  color: var(--ghost);
+  font-size: 14px;
+}
+.shutter-clock {
+  font-size: 14px;
+  color: var(--ink);
+  min-width: 44px;
+  text-align: right;
+}
+.shutter-hint {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ink);
+}
+.shutter-actions {
+  display: grid;
+}
+.shutter-actions button {
+  min-height: 48px;
+  letter-spacing: 0.12em;
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid rgba(201, 183, 156, 0.25);
 }

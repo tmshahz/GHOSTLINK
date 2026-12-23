@@ -10,7 +10,7 @@
  *   partial  time ran out with 1-2 rings locked        -> 8 s
  *   failed   3 misses, or time ran out with none       -> alert
  */
-import { mulberry32 } from './weave';
+import { mulberry32 } from './rng';
 
 export const STAGES = 3;
 export const TIME_LIMIT_MS = 8000;
