@@ -7,11 +7,11 @@ import { distance } from '../stealth/perception';
 import { softBlobTexture } from './materials';
 import type { QualityConfig } from './quality';
 
-// Open cone pointing along +Z from apex at z = 0 to base at z = 1 (unit radius at base).
+// Open smooth frustum pointing along +Z from emitter at z = 0 (r=0.05) to base at z = 1 (r=1).
+// Using an open frustum instead of ConeGeometry avoids apex normal pinching / longitudinal facet bands.
 function makeBeamGeo(): THREE.BufferGeometry {
-  const geo = new THREE.ConeGeometry(1, 1, 20, 1, true);
-  // Default ConeGeometry has apex at y = +0.5, base at y = -0.5.
-  // Move apex to origin, base to y = -1, then rotate -PI/2 around X so base lies at +Z = +1.
+  const geo = new THREE.CylinderGeometry(0.05, 1, 1, 36, 4, true);
+  // Move top (emitter) to origin, base to y = -1, then rotate -PI/2 around X so base lies at +Z = +1.
   geo.translate(0, -0.5, 0);
   geo.rotateX(-Math.PI / 2);
   return geo;
@@ -122,22 +122,25 @@ function makeVolumetricBeamMaterial(color: number, opacity: number): THREE.Shade
       void main() {
         vec3 n = normalize(vNormalV);
         vec3 v = normalize(vViewPos);
+        float camDist = length(vViewPos);
+        // Fade softly near camera so stepping inside/close to a beam never fills the viewport
+        float nearFade = smoothstep(0.65, 2.6, camDist);
         // Soft silhouette falloff so cone edges vanish cleanly
-        float fresnel = pow(abs(dot(n, v)), 2.0);
+        float fresnel = pow(max(dot(n, v), 0.0), 2.1);
         // vUv.y = 1 at emitter apex, 0 at far end
         float along = clamp(vUv.y, 0.0, 1.0);
         // Soften very close to the muzzle and fade cleanly toward the far end
         float axial = smoothstep(0.0, 0.25, along) * smoothstep(1.0, 0.92, along) * (0.28 + 0.72 * pow(along, 1.4));
         // Subtle animated rain/dust motes drifting downwards through the beam
         float motes = 0.82 + 0.18 * noise(vec2(vWorldPos.x * 2.5 + vWorldPos.z * 2.5, vWorldPos.y * 3.0 + uTime * 3.4));
-        float alpha = fresnel * axial * motes * uOpacity;
+        float alpha = fresnel * axial * motes * nearFade * uOpacity;
         gl_FragColor = vec4(uColor, alpha);
       }
     `,
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
-    side: THREE.DoubleSide,
+    side: THREE.FrontSide,
   });
 }
 
@@ -383,11 +386,11 @@ export class FlashlightsView {
       vis.beamMat.uniforms.uOpacity.value = 0.155 * fade;
       this.placeBeam(vis.beam, vis.glare, ox, oy, oz, dx, dy, dz, clip, GUARD_HALF_ANGLE * 0.88);
 
-      // Glare flares brighter when guard points toward camera
+      // Glare flares sharply when guard points toward camera without becoming an oversized orb
       this._origin.set(ox, oy, oz);
       this._dir.copy(cameraPos).sub(this._origin).normalize();
       const towardCam = Math.max(0, this._dir.x * dx + this._dir.y * dy + this._dir.z * dz);
-      const glareScale = 0.32 + Math.pow(towardCam, 3) * 0.55;
+      const glareScale = 0.16 + Math.pow(towardCam, 5) * 0.28;
       vis.glare.scale.setScalar(glareScale);
 
       // Floor spill mesh (shown only for guards NOT receiving a real SpotLight)

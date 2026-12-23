@@ -11,6 +11,7 @@ import { DevicesView } from './devicesView';
 import { FlashlightsView } from './flashlights';
 import { ItemsWithEffects } from './itemEffects';
 import { LevelMesh } from './levelMesh';
+import { PostProcess } from './postProcess';
 import { getQualityConfig, type QualityConfig } from './quality';
 import { MAX_REFL_LAMPS, type ReflectionLamp } from './surfaces';
 
@@ -28,6 +29,7 @@ export class GameView {
   private devices: DevicesView;
   private flashlights: FlashlightsView;
   private atmosphere: Atmosphere;
+  private post: PostProcess | null = null;
   private player = new Actor('operative');
   private guards: Actor[];
   private prisoner = new Actor('prisoner');
@@ -81,7 +83,7 @@ export class GameView {
     this.level = new LevelMesh(sim.world);
     this.devices = new DevicesView(sim, this.quality);
     this.flashlights = new FlashlightsView(sim, this.quality);
-    this.atmosphere = new Atmosphere(sim.world);
+    this.atmosphere = new Atmosphere(sim.world, this.quality.rainDrops);
     this.effects = new ItemsWithEffects(sim);
     this.scene.add(
       this.prisoner.rig.root,
@@ -105,6 +107,9 @@ export class GameView {
       return actor;
     });
     this.resize();
+    if (this.quality.postProcess) {
+      this.post = new PostProcess(this.renderer, this.scene, this.rig.camera, this.quality);
+    }
     window.addEventListener('resize', () => this.resize());
   }
 
@@ -118,6 +123,7 @@ export class GameView {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, cap, Math.sqrt(maxPx / Math.max(1, innerWidth * innerHeight))));
     this.renderer.setSize(innerWidth, innerHeight);
     this.rig.camera.aspect = innerWidth / innerHeight;
+    this.post?.resize(innerWidth, innerHeight);
   }
 
   private applyEnvironment(indoorAmount: number) {
@@ -227,8 +233,13 @@ export class GameView {
     }
 
     this.effects.update(time);
-    this.atmosphere.update(dt, time, indoor > 0.5);
-    this.renderer.render(this.scene, this.rig.camera);
+    this.atmosphere.update(dt, time, indoor > 0.5, p.position);
+    if (this.post) {
+      this.post.render(time);
+    } else {
+      this.renderer.setRenderTarget(null);
+      this.renderer.render(this.scene, this.rig.camera);
+    }
   }
 
   /** Render into the lower-left viewport just before the desktop redraw. No resize or second GL context. */
@@ -263,6 +274,7 @@ export class GameView {
       width = 320,
       height = 180;
     const viewport = r.getViewport(new THREE.Vector4());
+    r.setRenderTarget(null);
     r.setViewport(0, 0, width / ratio, height / ratio);
     r.render(this.scene, c);
     this.buffer

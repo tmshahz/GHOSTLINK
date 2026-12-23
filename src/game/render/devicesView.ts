@@ -9,7 +9,7 @@ import type { QualityConfig } from './quality';
 
 const box = new THREE.BoxGeometry();
 const cyl = new THREE.CylinderGeometry(0.5, 0.5, 1, 8);
-const coneGeo = new THREE.ConeGeometry(1, 1, 16, 1, true);
+const coneGeo = new THREE.CylinderGeometry(0.08, 1, 1, 32, 4, true);
 coneGeo.translate(0, -0.5, 0);
 
 const onMat = new THREE.MeshBasicMaterial({ color: PALETTE.safe });
