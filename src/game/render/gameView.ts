@@ -10,11 +10,18 @@ import { Actor } from './characters';
 import { DevicesView } from './devicesView';
 import { ItemsWithEffects } from './itemEffects';
 import { LevelMesh } from './levelMesh';
+import { getQualityConfig, type QualityConfig } from './quality';
+
+const BG_OUTDOOR = new THREE.Color(0x04080f);
+const BG_INDOOR = new THREE.Color(0x020407);
+const FOG_OUTDOOR = new THREE.Color(0x050b13);
+const FOG_INDOOR = new THREE.Color(0x020508);
 
 export class GameView {
   readonly renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   readonly scene = new THREE.Scene();
   readonly rig = new CameraRig();
+  readonly quality: QualityConfig = getQualityConfig();
   private level: LevelMesh;
   private devices: DevicesView;
   private atmosphere: Atmosphere;
@@ -27,20 +34,39 @@ export class GameView {
   private lens = new THREE.PerspectiveCamera(60, 16 / 9, 0.09, 80);
   private buffer = document.createElement('canvas');
 
+  private hemi: THREE.HemisphereLight;
+  private moon: THREE.DirectionalLight;
+  private rimLight: THREE.PointLight;
+  private fog: THREE.FogExp2;
+  private indoorBlend = 0;
+
   constructor(
     private sim: Simulation,
     container: HTMLElement,
   ) {
     container.appendChild(this.renderer.domElement);
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
     this.buffer.width = 320;
     this.buffer.height = 180;
-    this.scene.background = new THREE.Color(0x152235);
-    this.scene.fog = new THREE.FogExp2(0x152235, 0.009);
-    const moon = new THREE.DirectionalLight(0xaacaee, 1.25);
-    moon.position.set(-12, 23, 9);
-    this.scene.add(new THREE.HemisphereLight(0xb6d2f5, 0x525868, 1.12), moon);
+
+    this.scene.background = BG_OUTDOOR.clone();
+    this.fog = new THREE.FogExp2(FOG_OUTDOOR.getHex(), 0.0155);
+    this.scene.fog = this.fog;
+
+    // Low nocturnal ambient: unlit areas read dark; contrast comes from pools of light.
+    this.hemi = new THREE.HemisphereLight(0x3a628d, 0x0a1119, 0.32);
+    this.moon = new THREE.DirectionalLight(0x5c8dc4, 0.42);
+    this.moon.position.set(-22, 24, -18);
+    // Tiny, short-range cool silhouette fill tucked behind the operative so they never vanish in pitch dark
+    this.rimLight = new THREE.PointLight(0x5a9ec4, 0.45, 2.2, 2.0);
+    this.scene.add(this.hemi, this.moon, this.rimLight);
+
     this.level = new LevelMesh(sim.world);
-    this.devices = new DevicesView(sim);
+    this.devices = new DevicesView(sim, this.quality);
     this.atmosphere = new Atmosphere(sim.world);
     this.effects = new ItemsWithEffects(sim);
     this.scene.add(
@@ -66,15 +92,29 @@ export class GameView {
     this.resize();
     window.addEventListener('resize', () => this.resize());
   }
+
   setDebug(on: boolean) {
     this.debug = on;
   }
+
   private resize() {
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.35, Math.sqrt(2100000 / (innerWidth * innerHeight))));
+    const cap = this.quality.pixelRatioCap;
+    const maxPx = this.quality.maxPixels;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, cap, Math.sqrt(maxPx / Math.max(1, innerWidth * innerHeight))));
     this.renderer.setSize(innerWidth, innerHeight);
     this.rig.camera.aspect = innerWidth / innerHeight;
   }
-  private prepare(focus: Point, feed = false) {
+
+  private applyEnvironment(indoorAmount: number) {
+    // Outdoors: faint cold moon + dark blue night sky. Indoors: zero moon leak, near-black ambient.
+    this.hemi.intensity = THREE.MathUtils.lerp(0.32, 0.055, indoorAmount);
+    this.moon.intensity = THREE.MathUtils.lerp(0.42, 0.0, indoorAmount);
+    (this.scene.background as THREE.Color).copy(BG_OUTDOOR).lerp(BG_INDOOR, indoorAmount);
+    this.fog.color.copy(FOG_OUTDOOR).lerp(FOG_INDOOR, indoorAmount);
+    this.fog.density = THREE.MathUtils.lerp(0.0145, 0.02, indoorAmount);
+  }
+
+  private prepare(focus: Point, dt: number, time: number, feed = false) {
     const q = this.sim.operation?.prisoner;
     const root = this.prisoner.rig.root;
     root.visible = !!q && !q.rescued && distance(q.position, focus) < 65 && this.sim.world.hasLineOfSight(focus, q.position);
@@ -100,7 +140,7 @@ export class GameView {
       );
     }
     this.level.update(focus, this.sim.items.dungeonDestroyed, this.sim.operation?.stolen);
-    this.devices.update(focus);
+    if (!feed) this.devices.update(focus, dt, time);
     this.sim.guards.guards.forEach((g, i) => {
       const actor = this.guards[i];
       actor.rig.root.visible = distance(g.position, focus) < 78 && this.sim.world.hasLineOfSight(focus, g.position);
@@ -113,13 +153,33 @@ export class GameView {
       }
     });
   }
+
   render(dt: number, time: number) {
     const p = this.sim.player;
-    this.prepare(p.position);
+    const indoor = this.sim.world.isIndoor(p.position) ? 1 : 0;
+    this.indoorBlend += (indoor - this.indoorBlend) * Math.min(1, dt * 6);
+    this.applyEnvironment(this.indoorBlend);
+
+    this.prepare(p.position, dt, time);
     this.player.player(p, this.sim.time, this.sim.operation?.prisoner.following);
-    this.player.rig.root.visible = this.rig.follow(this.sim, this.player.rig.root.position, dt, this.player.rig.eyeHeight);
+    const showPlayer = this.rig.follow(this.sim, this.player.rig.root.position, dt, this.player.rig.eyeHeight);
+    this.player.rig.root.visible = showPlayer;
+
+    // Position subtle operative silhouette rim slightly behind shoulders toward camera
+    if (showPlayer) {
+      const pr = this.player.rig.root.position;
+      const cam = this.rig.camera.position;
+      const dx = cam.x - pr.x;
+      const dz = cam.z - pr.z;
+      const len = Math.hypot(dx, dz) || 1;
+      this.rimLight.position.set(pr.x + (dx / len) * 0.65, pr.y + this.player.rig.eyeHeight * 0.85 + 0.25, pr.z + (dz / len) * 0.65);
+      this.rimLight.intensity = 0.55;
+    } else {
+      this.rimLight.intensity = 0;
+    }
+
     this.effects.update(time);
-    this.atmosphere.update(dt, time, this.sim.world.isIndoor(p.position));
+    this.atmosphere.update(dt, time, indoor > 0.5);
     this.renderer.render(this.scene, this.rig.camera);
   }
 
@@ -135,7 +195,20 @@ export class GameView {
     c.fov = THREE.MathUtils.radToDeg(2 * Math.atan((Math.tan(def.fov / 2) * 9) / 16));
     c.far = def.range + 1;
     c.updateProjectionMatrix();
-    this.prepare(p, true);
+
+    // Slightly lift ambient for low-light security-cam sensor readability without affecting desktop frame
+    const prevHemi = this.hemi.intensity;
+    const prevMoon = this.moon.intensity;
+    const prevRim = this.rimLight.intensity;
+    const prevExp = this.renderer.toneMappingExposure;
+    const camIndoor = this.sim.world.isIndoor(p) ? 1 : 0;
+    this.applyEnvironment(camIndoor);
+    this.hemi.intensity = Math.max(this.hemi.intensity, 0.36);
+    this.rimLight.intensity = 0;
+    this.renderer.toneMappingExposure = 1.25;
+
+    this.prepare(p, 0, this.sim.time, true);
+    const restoreFeedLights = this.devices.renderFeedLights(p);
     this.player.rig.root.visible = true;
     const r = this.renderer,
       ratio = r.getPixelRatio(),
@@ -148,6 +221,14 @@ export class GameView {
       .getContext('2d')!
       .drawImage(r.domElement, 0, r.domElement.height - height, width, height, 0, 0, width, height);
     r.setViewport(viewport);
+    restoreFeedLights();
+
+    // Restore desktop lighting immediately before desktop render()
+    this.hemi.intensity = prevHemi;
+    this.moon.intensity = prevMoon;
+    this.rimLight.intensity = prevRim;
+    this.renderer.toneMappingExposure = prevExp;
+
     const targets: FrameTarget[] = this.sim.visibleGuards().map((g) => {
       const pos = g.position;
       const head = new THREE.Vector3(pos.x, elevation(pos) + (g.mood === 'down' ? 0.48 : 1.86), pos.z).project(c);

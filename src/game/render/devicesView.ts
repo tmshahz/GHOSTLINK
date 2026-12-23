@@ -1,48 +1,257 @@
 import * as THREE from 'three';
 import type { Simulation } from '../sim/simulation';
+import type { LightRuntime } from '../sim/types';
 import { elevation, sameFloor, type Point } from '../level/types';
 import { distance } from '../stealth/perception';
 import { createProp } from './models';
-import { PALETTE, std } from './materials';
+import { PALETTE, softBlobTexture, std } from './materials';
+import type { QualityConfig } from './quality';
 
 const box = new THREE.BoxGeometry();
-const led = (color: number) => new THREE.MeshBasicMaterial({ color });
-const on = led(PALETTE.safe),
-  off = led(PALETTE.hostile),
-  slab = std(0x375164);
+const cyl = new THREE.CylinderGeometry(0.5, 0.5, 1, 8);
+const coneGeo = new THREE.ConeGeometry(1, 1, 16, 1, true);
+coneGeo.translate(0, -0.5, 0);
+
+const onMat = new THREE.MeshBasicMaterial({ color: PALETTE.safe });
+const offMat = new THREE.MeshBasicMaterial({ color: PALETTE.hostile });
+const doorSlab = std(0x28343f, 0.65, 0.35);
+const poleMat = std(0x232c34, 0.72, 0.55);
+const housingMat = std(0x182028, 0.68, 0.45);
+const unlitLens = std(0x141a20, 0.55, 0.2);
+
+function makeSoftConeMaterial(color: THREE.Color, opacity: number): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uColor: { value: color.clone() },
+      uOpacity: { value: opacity },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      varying vec3 vNormalV;
+      varying vec3 vViewPos;
+      void main() {
+        vUv = uv;
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vViewPos = -mv.xyz;
+        vNormalV = normalize(normalMatrix * normal);
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uColor;
+      uniform float uOpacity;
+      varying vec2 vUv;
+      varying vec3 vNormalV;
+      varying vec3 vViewPos;
+      void main() {
+        vec3 n = normalize(vNormalV);
+        vec3 v = normalize(vViewPos);
+        // Fade to zero at silhouette edges so the cone never shows hard triangle sides
+        float edge = pow(abs(dot(n, v)), 2.2);
+        // ConeGeometry uv.y = 1 at apex (lens), 0 at base (floor)
+        float vertical = pow(clamp(vUv.y, 0.0, 1.0), 1.35) * smoothstep(0.0, 0.18, vUv.y);
+        float alpha = edge * vertical * uOpacity;
+        gl_FragColor = vec4(uColor, alpha);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+  });
+}
+
+interface LampVisual {
+  rt: LightRuntime;
+  group: THREE.Group;
+  lens: THREE.Mesh;
+  lensOnMat: THREE.MeshStandardMaterial;
+  halo: THREE.Sprite;
+  cone: THREE.Mesh;
+  coneBaseOpacity: number;
+  isPole: boolean;
+  tint: THREE.Color;
+}
+
+interface LampSlot {
+  light: THREE.SpotLight;
+  target: THREE.Object3D;
+  shadowed: boolean;
+  assigned: LightRuntime | null;
+  pending: LightRuntime | null;
+  weight: number;
+  peakIntensity: number;
+}
+
+function visualLampColor(rt: LightRuntime): THREE.Color {
+  const c = new THREE.Color(rt.def.color);
+  // Push outdoor pole lamps toward rich sodium-amber and indoor tubes toward cold cyan-white.
+  if (rt.def.fixture === 'pole') {
+    c.lerp(new THREE.Color(0xff9238), 0.55);
+  } else if (rt.def.position.floor === -1) {
+    c.lerp(new THREE.Color(0x6ea8c4), 0.4);
+  } else {
+    c.lerp(new THREE.Color(0xbce2ff), 0.25);
+  }
+  return c;
+}
 
 export class DevicesView {
   readonly group = new THREE.Group();
-  private pool = Array.from({ length: 5 }, () => new THREE.PointLight(0xffffff, 0, 8, 1.5));
+  private slots: LampSlot[] = [];
+  private lampVisuals: LampVisual[] = [];
   private updates: ((focus: Point) => void)[] = [];
-  private torch = new THREE.SpotLight(0xd4ecff, 0, 16, 0.39, 0.6, 1.5);
+  private torch: THREE.SpotLight;
+  private torchTarget = new THREE.Object3D();
+  private desired = new Set<LightRuntime>();
+  private assignedSet = new Set<LightRuntime>();
+  private _dir = new THREE.Vector3();
 
-  constructor(private sim: Simulation) {
-    this.group.add(...this.pool, this.torch, this.torch.target);
-    for (const l of sim.devices.lights) {
-      const { position: p, height, color } = l.def;
-      const light = new THREE.Mesh(box, led(color));
-      light.position.set(p.x, elevation(p) + height, p.z);
-      light.scale.set(1.12, 0.12, 0.27);
-      this.group.add(light);
-      if (l.def.fixture === 'pole') {
-        const pole = new THREE.Mesh(box, slab);
-        pole.scale.set(0.11, height, 0.11);
-        pole.position.set(p.x - 0.48, elevation(p) + height / 2, p.z);
-        this.group.add(pole);
+  constructor(
+    private sim: Simulation,
+    private quality: QualityConfig,
+  ) {
+    const totalLamps = quality.shadowedLamps + quality.unshadowedLamps;
+    for (let i = 0; i < totalLamps; i++) {
+      const shadowed = i < quality.shadowedLamps;
+      const light = new THREE.SpotLight(0xffffff, 0, 12, Math.PI / 3, 0.65, 1.55);
+      const target = new THREE.Object3D();
+      light.target = target;
+      if (shadowed) {
+        light.castShadow = true;
+        light.shadow.mapSize.set(quality.shadowMapSize, quality.shadowMapSize);
+        light.shadow.bias = -0.0007;
+        light.shadow.normalBias = 0.035;
+        light.shadow.camera.near = 0.35;
+        light.shadow.camera.far = 15;
       }
-      this.updates.push((focus) => {
-        light.visible = distance(p, focus) < 55;
-        light.material.color.setHex(l.on ? color : 0x273239);
+      this.group.add(light, target);
+      this.slots.push({
+        light,
+        target,
+        shadowed,
+        assigned: null,
+        pending: null,
+        weight: 0,
+        peakIntensity: 0,
       });
     }
+
+    // Player flashlight (Step 2 will enhance beam + volume + guard flashlights)
+    this.torch = new THREE.SpotLight(0xdaf0ff, 0, 18, 0.42, 0.58, 1.45);
+    this.torch.target = this.torchTarget;
+    if (quality.torchShadow) {
+      this.torch.castShadow = true;
+      this.torch.shadow.mapSize.set(quality.torchShadowSize, quality.torchShadowSize);
+      this.torch.shadow.bias = -0.0005;
+      this.torch.shadow.normalBias = 0.025;
+      this.torch.shadow.camera.near = 0.25;
+      this.torch.shadow.camera.far = 19;
+    }
+    this.group.add(this.torch, this.torchTarget);
+
+    const blobTex = softBlobTexture();
+
+    for (const l of sim.devices.lights) {
+      const { position: p, height, fixture, radius, intensity } = l.def;
+      const isPole = fixture === 'pole';
+      const tint = visualLampColor(l);
+      const root = new THREE.Group();
+      const baseY = elevation(p);
+      root.position.set(p.x, baseY, p.z);
+
+      const lensOnMat = new THREE.MeshStandardMaterial({
+        color: tint,
+        emissive: tint,
+        emissiveIntensity: isPole ? 2.6 : intensity < 0.5 ? 1.5 : 2.1,
+        roughness: 0.25,
+        metalness: 0.0,
+      });
+
+      let lens: THREE.Mesh;
+      if (isPole) {
+        // Tapered industrial lamppost with cantilevered arm and dark hood
+        const mast = new THREE.Mesh(cyl, poleMat);
+        mast.scale.set(0.11, height + 0.08, 0.11);
+        mast.position.set(-0.46, height / 2, 0);
+        mast.castShadow = false;
+        mast.receiveShadow = true;
+
+        const baseCollar = new THREE.Mesh(cyl, housingMat);
+        baseCollar.scale.set(0.22, 0.32, 0.22);
+        baseCollar.position.set(-0.46, 0.16, 0);
+
+        const arm = new THREE.Mesh(box, poleMat);
+        arm.scale.set(0.62, 0.07, 0.08);
+        arm.position.set(-0.18, height + 0.04, 0);
+
+        const hood = new THREE.Mesh(box, housingMat);
+        hood.scale.set(0.68, 0.08, 0.28);
+        hood.position.set(0.02, height + 0.05, 0);
+
+        lens = new THREE.Mesh(box, lensOnMat);
+        lens.scale.set(0.56, 0.05, 0.21);
+        lens.position.set(0.02, height - 0.01, 0);
+
+        root.add(mast, baseCollar, arm, hood, lens);
+      } else {
+        // Ceiling fluorescent batten with recessed tube
+        const batten = new THREE.Mesh(box, housingMat);
+        batten.scale.set(1.22, 0.08, 0.28);
+        batten.position.set(0, height + 0.04, 0);
+
+        lens = new THREE.Mesh(box, lensOnMat);
+        lens.scale.set(1.1, 0.05, 0.16);
+        lens.position.set(0, height - 0.01, 0);
+
+        root.add(batten, lens);
+      }
+
+      // Soft light corona just beneath the lens (scales with light state)
+      const haloMat = new THREE.SpriteMaterial({
+        map: blobTex,
+        color: tint,
+        transparent: true,
+        opacity: isPole ? 0.52 : intensity < 0.5 ? 0.24 : 0.34,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const halo = new THREE.Sprite(haloMat);
+      halo.position.set(isPole ? 0.02 : 0, height - 0.08, 0);
+      halo.scale.setScalar(isPole ? 1.55 : 1.15);
+      root.add(halo);
+
+      // Faint soft-edged volumetric air-haze cone beneath the fixture
+      const coneH = Math.max(1.8, height - 0.06);
+      const coneR = Math.min(radius * 0.54, coneH * 1.1);
+      const coneBaseOpacity = isPole ? 0.14 : intensity < 0.5 ? 0.04 : 0.065;
+      const coneMat = makeSoftConeMaterial(tint, coneBaseOpacity);
+      const cone = new THREE.Mesh(coneGeo, coneMat);
+      cone.position.set(isPole ? 0.02 : 0, height - 0.04, 0);
+      cone.scale.set(coneR, coneH, coneR);
+      root.add(cone);
+
+      this.group.add(root);
+      this.lampVisuals.push({
+        rt: l,
+        group: root,
+        lens,
+        lensOnMat,
+        halo,
+        cone,
+        coneBaseOpacity,
+        isPole,
+        tint,
+      });
+    }
+
     for (const c of sim.devices.cameras) {
       const { position: p, height } = c.def;
       const head = new THREE.Group();
       const body = createProp('security-camera', { width: 0.48, height: 0.24, depth: 0.26 });
       body.position.set(-0.23, -0.12, 0);
-      const indicator = new THREE.Mesh(box, off);
-      indicator.scale.set(0.1, 0.1, 0.17);
+      const indicator = new THREE.Mesh(box, offMat);
+      indicator.scale.set(0.08, 0.08, 0.14);
       indicator.position.set(0.045, 0, 0);
       head.position.set(p.x, elevation(p) + height, p.z);
       head.add(body, indicator);
@@ -50,51 +259,302 @@ export class DevicesView {
       this.updates.push((focus) => {
         head.visible = distance(p, focus) < 48;
         head.rotation.y = -c.facing;
-        indicator.material = c.mode === 'online' ? off : on;
+        indicator.material = c.mode === 'online' ? offMat : onMat;
       });
     }
+
     for (const door of sim.devices.doors) {
       const p = door.def.position;
-      const frame = new THREE.Group(),
-        panel = new THREE.Mesh(box, slab),
-        signal = new THREE.Mesh(box, on);
+      const frame = new THREE.Group();
+      const panel = new THREE.Mesh(box, doorSlab);
+      const signal = new THREE.Mesh(box, onMat);
       frame.position.set(p.x, elevation(p), p.z);
       if (sim.world.tileAt({ ...p, z: p.z - 1 }).char === '#') frame.rotation.y = Math.PI / 2;
-      panel.scale.set(1, 2.72, 0.25);
-      panel.position.y = 1.36;
-      signal.scale.set(1, 0.1, 1.02);
-      signal.position.y = 2.78;
+      panel.scale.set(1, 3.05, 0.26);
+      panel.position.y = 1.525;
+      panel.castShadow = true;
+      panel.receiveShadow = true;
+      signal.scale.set(0.86, 0.07, 0.34);
+      signal.position.y = 2.84;
       frame.add(panel, signal);
       this.group.add(frame);
       this.updates.push(() => {
         panel.visible = door.locked;
-        signal.material = door.locked ? off : on;
+        signal.material = door.locked ? offMat : onMat;
       });
     }
   }
 
-  update(focus: Point) {
-    for (const update of this.updates) update(focus);
+  private configureSlot(slot: LampSlot, rt: LightRuntime) {
+    const d = rt.def;
+    const baseY = elevation(d.position);
+    const mountY = baseY + d.height - 0.1;
+    const isPole = d.fixture === 'pole';
+    const lx = d.position.x + (isPole ? 0.02 : 0);
+    const lz = d.position.z;
+
+    slot.light.color.copy(visualLampColor(rt));
+    slot.light.position.set(lx, mountY, lz);
+    slot.target.position.set(lx, baseY, lz);
+    slot.target.updateMatrixWorld();
+
+    // Match Simulation.lightAt() ground radius with a downward SpotLight cone
+    const drop = Math.max(1.2, d.height - 0.1);
+    const angle = Math.min(Math.PI * 0.47, Math.atan2(d.radius * (isPole ? 1.04 : 1.12), drop));
+    const reach = Math.hypot(d.radius, drop) * 1.22;
+    slot.light.angle = angle;
+    slot.light.penumbra = isPole ? 0.68 : 0.62;
+    slot.light.decay = 1.45;
+    slot.light.distance = reach;
+
+    if (slot.shadowed) {
+      slot.light.shadow.camera.far = reach + 1;
+      slot.light.shadow.camera.updateProjectionMatrix();
+    }
+
+    // Calibrated so gameplay light pools read dramatically against near-black unlit areas
+    const scale = isPole ? 64 : d.position.floor === -1 ? 28 : 48;
+    slot.peakIntensity = d.intensity * scale;
+  }
+
+  /** Temporarily configure lights around a security camera without disturbing desktop fade state. */
+  renderFeedLights(focus: Point) {
+    const saved = this.slots.map((s) => ({
+      pos: s.light.position.clone(),
+      tgt: s.target.position.clone(),
+      color: s.light.color.clone(),
+      intensity: s.light.intensity,
+      distance: s.light.distance,
+      angle: s.light.angle,
+      penumbra: s.light.penumbra,
+      far: s.light.shadow.camera.far,
+    }));
     const near = this.sim.devices.lights
-      .filter((l) => l.on && sameFloor(focus, l.def.position) && distance(l.def.position, focus) < 28)
+      .filter((l) => l.on && sameFloor(focus, l.def.position) && distance(l.def.position, focus) < 35)
       .sort((a, b) => distance(a.def.position, focus) - distance(b.def.position, focus));
-    this.pool.forEach((lamp, i) => {
-      const l = near[i]?.def;
-      lamp.intensity = l ? l.intensity * 40 : 0;
-      if (!l) return;
-      lamp.color.setHex(l.color);
-      lamp.distance = l.radius * 1.25;
-      lamp.position.set(l.position.x, elevation(l.position) + l.height - 0.17, l.position.z);
+    this.slots.forEach((slot, i) => {
+      const l = near[i];
+      if (!l) {
+        slot.light.intensity = 0;
+        return;
+      }
+      this.configureSlot(slot, l);
+      slot.light.intensity = slot.peakIntensity;
     });
+    return () => {
+      this.slots.forEach((slot, i) => {
+        const s = saved[i];
+        slot.light.position.copy(s.pos);
+        slot.target.position.copy(s.tgt);
+        slot.target.updateMatrixWorld();
+        slot.light.color.copy(s.color);
+        slot.light.intensity = s.intensity;
+        slot.light.distance = s.distance;
+        slot.light.angle = s.angle;
+        slot.light.penumbra = s.penumbra;
+        if (slot.shadowed) {
+          slot.light.shadow.camera.far = s.far;
+          slot.light.shadow.camera.updateProjectionMatrix();
+        }
+      });
+    };
+  }
+
+  update(focus: Point, dt = 1 / 60, time = 0) {
+    for (const u of this.updates) u(focus);
+
+    // 1. Update lamp fixtures, halos, and volumetric cones (instant dark when switched off!)
+    for (const v of this.lampVisuals) {
+      const p = v.rt.def.position;
+      const dist = distance(p, focus);
+      const visible = dist < 68;
+      v.group.visible = visible;
+      if (!visible) continue;
+
+      const lit = v.rt.on;
+      if (!lit) {
+        v.lens.material = unlitLens;
+        v.halo.visible = false;
+        v.cone.visible = false;
+      } else {
+        v.lens.material = v.lensOnMat;
+        v.halo.visible = true;
+        // Subtle power-on flicker right after switching back on
+        let flick = 1;
+        if (v.rt.sinceToggle < 0.25) {
+          flick = Math.sin(time * 70) > -0.2 ? 1 : 0.3;
+        }
+        v.cone.visible = dist < 46;
+        if (v.cone.visible) {
+          const mat = v.cone.material as THREE.ShaderMaterial;
+          const distFade = THREE.MathUtils.smoothstep(46 - dist, 0, 14);
+          mat.uniforms.uOpacity.value = v.coneBaseOpacity * flick * distFade;
+        }
+      }
+    }
+
+    // 2. Rank active lamps so every lamp illuminating `focus` in Simulation.lightAt() is guaranteed a slot,
+    // while strictly preventing light leaks through floors or interior walls!
+    const focusIndoor = this.sim.world.isIndoor(focus);
+    const candidates: { rt: LightRuntime; priority: number; dist: number; litPlayer: boolean; allowUnshadowed: boolean }[] = [];
+    for (const l of this.sim.devices.lights) {
+      if (!l.on) continue;
+      const same = sameFloor(focus, l.def.position);
+      const lampIndoor = l.def.fixture !== 'pole';
+      // Never leak indoor lamps across floors, and never leak any lamp from another floor into an indoor room.
+      if (!same && (focusIndoor || lampIndoor)) continue;
+
+      const d = distance(l.def.position, focus);
+      if (d > (same ? 42 : 28)) continue;
+
+      const los = same && this.sim.world.hasLineOfSight(l.def.position, focus);
+      let litPlayer = false;
+      let contribution = 0;
+      if (los && d < l.def.radius) {
+        litPlayer = true;
+        contribution = l.def.intensity * (1 - (d / l.def.radius) ** 2);
+      }
+
+      // Skip indoor lamps occluded behind walls when focus is indoors (prevents unshadowed wall bleed)
+      if (focusIndoor && lampIndoor && !los) continue;
+      // Outdoor pole lamps outside our walls shouldn't bleed into indoor rooms without LOS
+      if (focusIndoor && !lampIndoor && !los && d < l.def.radius + 3) continue;
+
+      // Priority: lighting player directly > same floor with LOS > outdoor visible > adjacent outdoor floor
+      let priority = 0;
+      if (litPlayer) {
+        priority = 1000 + contribution * 200;
+      } else if (same) {
+        priority = (los ? 500 : 180) - d * 4;
+      } else {
+        priority = 60 - d * 2;
+      }
+      // Unshadowed slots may only hold lamps that won't bleed through walls onto focus
+      const allowUnshadowed = !lampIndoor || los;
+      candidates.push({ rt: l, priority, dist: d, litPlayer, allowUnshadowed });
+    }
+    candidates.sort((a, b) => b.priority - a.priority);
+
+    const maxSlots = this.slots.length;
+    const top = candidates.slice(0, maxSlots);
+    this.desired.clear();
+    for (const c of top) this.desired.add(c.rt);
+
+    // Promote top shadowed candidates to shadowed slots while keeping existing assignments sticky
+    const desiredShadow = new Set<LightRuntime>();
+    for (let i = 0; i < Math.min(this.quality.shadowedLamps, top.length); i++) {
+      desiredShadow.add(top[i].rt);
+    }
+
+    // Immediate kill for any slot whose assigned lamp was switched OFF (player toggle / EMP)
+    for (const slot of this.slots) {
+      if (slot.assigned && !slot.assigned.on) {
+        slot.assigned = null;
+        slot.pending = null;
+        slot.weight = 0;
+        slot.light.intensity = 0;
+      }
+      if (slot.pending && !slot.pending.on) {
+        slot.pending = null;
+      }
+    }
+
+    // Track which desired lamps are already held by an appropriate slot
+    this.assignedSet.clear();
+    for (const slot of this.slots) {
+      const current = slot.pending ?? slot.assigned;
+      if (!current) continue;
+      const keep = this.desired.has(current) && (!slot.shadowed || desiredShadow.has(current));
+      if (keep) {
+        this.assignedSet.add(current);
+      } else {
+        // Evict smoothly (fade out)
+        slot.pending = null;
+      }
+    }
+
+    // Assign unassigned desiredShadow lamps to available shadowed slots first
+    const unassignedShadow = top.filter((c) => desiredShadow.has(c.rt) && !this.assignedSet.has(c.rt));
+    for (const cand of unassignedShadow) {
+      // Find a shadowed slot that is free or fading out
+      const slot =
+        this.slots.find((s) => s.shadowed && !s.assigned && !s.pending) ??
+        this.slots.find((s) => s.shadowed && (!s.pending && (!s.assigned || !desiredShadow.has(s.assigned))));
+      if (slot) {
+        // If this lamp was sitting in an unshadowed slot, release the unshadowed slot immediately
+        const prev = this.slots.find((s) => !s.shadowed && (s.assigned === cand.rt || s.pending === cand.rt));
+        if (prev) {
+          prev.assigned = null;
+          prev.pending = null;
+          prev.weight = 0;
+          prev.light.intensity = 0;
+        }
+        if (!slot.assigned || cand.litPlayer) {
+          slot.assigned = cand.rt;
+          slot.pending = null;
+          this.configureSlot(slot, cand.rt);
+          slot.weight = cand.litPlayer ? Math.max(slot.weight, 0.35) : 0;
+        } else {
+          slot.pending = cand.rt;
+        }
+        this.assignedSet.add(cand.rt);
+      }
+    }
+
+    // Assign remaining unassigned desired lamps to any free/evicted unshadowed slots
+    const unassignedRest = top.filter((c) => !this.assignedSet.has(c.rt) && c.allowUnshadowed);
+    for (const cand of unassignedRest) {
+      const slot =
+        this.slots.find((s) => !s.assigned && !s.pending) ??
+        this.slots.find((s) => !s.pending && (!s.assigned || !this.desired.has(s.assigned)));
+      if (!slot) break;
+      if (!slot.assigned || cand.litPlayer) {
+        slot.assigned = cand.rt;
+        slot.pending = null;
+        this.configureSlot(slot, cand.rt);
+        slot.weight = cand.litPlayer ? Math.max(slot.weight, 0.35) : 0;
+      } else {
+        slot.pending = cand.rt;
+      }
+      this.assignedSet.add(cand.rt);
+    }
+
+    // Advance slot fades cleanly
+    const fadeSpeed = Math.min(1, dt * 6.5);
+    for (const slot of this.slots) {
+      if (slot.pending) {
+        // Fade old lamp down quickly, then swap cleanly to pending lamp
+        slot.weight = Math.max(0, slot.weight - dt * 8);
+        if (slot.weight <= 0.01) {
+          slot.assigned = slot.pending;
+          slot.pending = null;
+          this.configureSlot(slot, slot.assigned);
+          slot.weight = 0;
+        }
+      } else if (slot.assigned && this.desired.has(slot.assigned) && slot.assigned.on) {
+        slot.weight += (1 - slot.weight) * fadeSpeed;
+        if (slot.weight > 0.995) slot.weight = 1;
+      } else {
+        slot.weight = Math.max(0, slot.weight - dt * 6);
+        if (slot.weight <= 0.005) {
+          slot.assigned = null;
+          slot.weight = 0;
+        }
+      }
+      let flick = 1;
+      if (slot.assigned && slot.assigned.sinceToggle < 0.25) {
+        flick = Math.sin(time * 70) > -0.2 ? 1 : 0.25;
+      }
+      slot.light.intensity = slot.assigned ? slot.peakIntensity * slot.weight * flick : 0;
+    }
+
+    // 3. Player flashlight (basic positioning here; full beam + guard flashlights in Step 2)
     const p = this.sim.player;
-    this.torch.intensity = p.flashlight ? 85 : 0;
-    this.torch.position.set(
-      p.position.x,
-      elevation(p.position) + (p.stance === 'stand' ? 1.45 : p.stance === 'crouch' ? 0.95 : 0.4),
-      p.position.z,
-    );
-    this.torch.target.position
-      .copy(this.torch.position)
-      .add(new THREE.Vector3(Math.cos(p.facing), -0.16, Math.sin(p.facing)));
+    this.torch.intensity = p.flashlight ? 110 : 0;
+    const h = p.stance === 'stand' ? 1.44 : p.stance === 'crouch' ? 0.96 : 0.42;
+    this.torch.position.set(p.position.x, elevation(p.position) + h, p.position.z);
+    this._dir.set(Math.cos(p.facing), -0.15, Math.sin(p.facing));
+    this.torchTarget.position.copy(this.torch.position).add(this._dir);
+    this.torchTarget.updateMatrixWorld();
   }
 }
