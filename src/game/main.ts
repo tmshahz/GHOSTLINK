@@ -1,3 +1,5 @@
+import { Menus, settings } from './ui/menus';
+import { Hud } from './ui/hud';
 import { estate } from './level/estate';
 import { testMap } from './level/testMap';
 import { Simulation } from './sim/simulation';
@@ -19,44 +21,87 @@ const audio = new EstateAudio(sim);
 bridge.onCode = (c) => overlay.setCode(c);
 bridge.onStatus = (s) => overlay.setStatus(s);
 bridge.renderFeed = () => view.frame();
-document.querySelector('.sub')!.textContent = sim.level.name;
-document.querySelector('.controls')!.textContent =
-  'WASD move · Shift sprint · C crouch · Z prone · F light · E interact / hold to copy or escort · Space assist · RMB aim · T tag · H hack · Q / wheel / 1–9 kit · click use / throw · G place · P desktop phone · Shift P alternate · M sound · ` debug';
-const reticle = document.createElement('div');
-reticle.id = 'reticle';
-document.body.append(reticle);
-let soundMuted = false;
-window.addEventListener('keydown', (event) => {
-  if (event.repeat || event.target instanceof HTMLInputElement || event.target instanceof HTMLButtonElement) return;
-  if (event.code === 'Enter' && overlay.pairingVisible) void audio.enable();
-  if (event.code === 'KeyM' && !overlay.pairingVisible) soundMuted = audio.toggleMute();
-}, { capture: true });
-
+const hudRoot = document.getElementById('hud')!;
+let hud = new Hud();
+let soundMuted = false,
+  enabledSound = false;
+function sound() {
+  if (!enabledSound) {
+    enabledSound = true;
+    void audio.enable();
+  }
+}
+window.addEventListener('pointerdown', sound, { capture: true });
+window.addEventListener(
+  'keydown',
+  (e) => {
+    sound();
+    if (e.code === 'KeyM' && !e.repeat && input.enabled) soundMuted = audio.toggleMute();
+  },
+  { capture: true },
+);
+const menus = new Menus(sim, overlay, (cmd) => {
+  if (cmd === 'apply') {
+    view.applyQuality();
+    return;
+  }
+  input.clear();
+  if (cmd === 'pause') {
+    sim.hold('menu', true);
+    input.enabled = false;
+    document.exitPointerLock?.();
+    return;
+  }
+  if (cmd === 'restart' || cmd === 'quit') {
+    bridge.reset();
+    audio.reset();
+    input.reset();
+    hud = new Hud();
+    pendingHackUntil = 0;
+    if (cmd === 'quit') {
+      menus.show('Title');
+      return;
+    }
+  }
+  menus.close();
+  input.enabled = true;
+  sim.hold('menu', false);
+  if (cmd !== 'resume') {
+    sim.start();
+    overlay.refreshPill();
+  }
+  input.lock();
+});
+document.addEventListener('pointerlockchange', () => {
+  if (!document.pointerLockElement && !overlay.fallbackVisible && !sim.player.uplink && !pendingHackUntil)
+    menus.pause();
+});
 let pendingHackUntil = 0;
 let last = performance.now(),
   acc = 0,
   fpsFrames = 0,
   fpsTime = 0,
   fps = 0;
-let ended = false,
-  lastKit = '',
-  debug = false;
+let debug = false,
+  clock = 0;
 const p = sim.player;
 function frame(now: number) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
-  if (overlay.pairingVisible && input.consume('Enter')) {
-    overlay.hidePairing();
-    overlay.refreshPill();
-    input.enabled = true;
-    sim.start();
-  }
+  input.sensitivity = settings.sensitivity / 100;
+  input.invert = settings.invert;
+  audio.volume = settings.volume / 100;
+  view.brightness = settings.brightness / 100;
+  view.reduced = settings.reduced;
+  document.body.classList.toggle('reduced', settings.reduced);
+  const wheel = input.wheel;
+  if (pendingHackUntil && pendingHackUntil < now) pendingHackUntil = 0;
   if (input.consume('Backquote')) view.setDebug((debug = overlay.toggleDebug()));
   if (input.consume('KeyP')) void overlay.toggleFallback(input.down('ShiftLeft') || input.down('ShiftRight'));
-  if (ended && input.consume('KeyR')) location.reload();
+
   if (input.consume('KeyF')) sim.toggleFlashlight();
   if (input.consume('KeyQ')) sim.cycleEquip();
-  const strip = input.down('KeyQ');
+
   if (input.wheel && p.inventory.length) {
     const i = p.inventory.findIndex((i) => i.kind === p.equipped);
     sim.equip(p.inventory[(i + input.wheel + p.inventory.length) % p.inventory.length].kind);
@@ -69,7 +114,7 @@ function frame(now: number) {
     if (!bridge.client.linked && !overlay.fallbackVisible) void overlay.toggleFallback();
     if (overlay.fallbackVisible || !bridge.client.linked) document.exitPointerLock?.();
   }
-  acc += dt;
+  acc += sim.paused ? 0 : dt;
   while (acc >= FIXED) {
     const active = sim.mission.status === 'active';
     const hack = pendingHackUntil > now && bridge.client.linked;
@@ -87,14 +132,22 @@ function frame(now: number) {
       tag: input.consume('KeyT'),
       hack,
     });
-    if (active) audio.consumeStep(view.rig.yaw);
+    if (active && !sim.paused) audio.consumeStep(view.rig.yaw);
     acc -= FIXED;
   }
   bridge.update(dt);
-  view.render(dt, now / 1000);
+  if (!sim.paused) clock += dt;
+  view.render(sim.paused ? 0 : dt, clock);
   audio.update(view.rig.yaw);
-  reticle.hidden = !p.aiming || ended;
-  reticle.textContent = p.marker && sim.time-p.marker.at<0.3 ? p.marker.head?'◎':'×':'';
+  if (!menus.open && sim.mission.status !== 'active') {
+    input.enabled = false;
+    input.clear();
+    document.exitPointerLock?.();
+    if (overlay.fallbackVisible) void overlay.toggleFallback();
+    menus.show('Debrief');
+  }
+  hudRoot.hidden = menus.open;
+  if (!menus.open) hud.update(sim, view.rig.yaw, wheel);
   overlay.setUplink(p.uplink);
   overlay.setPrompt(sim.prompt(controls));
   const bark = sim.guards.guards.find(
@@ -102,34 +155,7 @@ function frame(now: number) {
   )?.bark;
   const pickup = sim.lastPickup && sim.time - sim.lastPickup.time < 2.5 ? sim.lastPickup.text : null;
   overlay.setSubtitle(bark?.text ?? pickup);
-  const kit = p.inventory.map((i, index) => ({
-    active: i.kind === p.equipped,
-    label: index + 1 + ' ' + i.name + ' ×' + i.count,
-  }));
-  const label = strip
-    ? kit.map((i) => (i.active ? '[ ' + i.label + ' ]' : i.label)).join('   ')
-    : (kit.find((i) => i.active)?.label ?? 'Hands free');
-  if (!overlay.pairingVisible && (label !== lastKit || strip)) {
-    overlay.flashKit(label);
-    lastKit = label;
-  }
-  if (!ended && (sim.mission.status === 'complete' || sim.mission.status === 'failed')) {
-    ended = true;
-    document.exitPointerLock?.();
-    overlay.showEnd(
-      sim.mission.status,
-      [
-        (sim.mission.reason ?? 'Extracted') + ' · ' + sim.time.toFixed(0) + 's',
-        sim.stats.kills + ' kills · ' + sim.stats.knockouts + ' knockouts · ' + sim.stats.alarms + ' alarms',
-        sim.stats.timesSpotted + ' sightings · ' + sim.stats.itemsUsed + ' items used',
-        ...(sim.operation
-          ?.objectives()
-          .filter((o) => o.optional)
-          .map((o) => (o.done ? '✓ ' : '○ ') + o.text) ?? []),
-        'R to retry',
-      ].join('\n'),
-    );
-  }
+  const label = p.equipped;
   fpsFrames++;
   fpsTime += dt;
   if (fpsTime > 0.5) {

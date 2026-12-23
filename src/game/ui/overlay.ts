@@ -21,10 +21,8 @@ export class Overlay {
   private prompt = $('#prompt');
   private subtitle = $('#subtitle');
   private uplink = $('#uplink');
-  private end = $('#end');
+
   private debugEl = $('#debug');
-  private kit = $('#kit');
-  private kitTimer = 0;
   private pillTimer = 0;
   private fallback = $('#fallback');
   private fallbackFrame = $<HTMLIFrameElement>('#fallback-frame');
@@ -72,7 +70,7 @@ export class Overlay {
 
   refreshPill() {
     clearTimeout(this.pillTimer);
-    this.pill.hidden = this.status === 'linked' || this.pairingVisible;
+    this.pill.hidden = this.status === 'linked' || !$('#menu').hidden;
     if (!this.pill.hidden)
       this.pillTimer = window.setTimeout(() => {
         this.pill.hidden = true;
@@ -89,25 +87,8 @@ export class Overlay {
     if (text) this.subtitle.textContent = text;
   }
 
-  /** Brief item-selection indicator, fades after a moment. */
-  flashKit(text: string) {
-    if (this.kit.textContent !== text) this.kit.textContent = text;
-    this.kit.classList.add('on');
-    clearTimeout(this.kitTimer);
-    this.kitTimer = window.setTimeout(() => this.kit.classList.remove('on'), 2200);
-  }
-
   setUplink(on: boolean) {
     this.uplink.classList.toggle('on', on);
-  }
-
-  showEnd(kind: 'complete' | 'failed', detail: string) {
-    // Return keyboard focus from the embedded phone so R can restart.
-    if (this.fallbackVisible) window.focus();
-    this.end.hidden = false;
-    this.end.dataset.kind = kind;
-    $('#end-title').textContent = kind === 'complete' ? 'MISSION COMPLETE' : 'OPERATION COMPROMISED';
-    $('#end-detail').textContent = detail;
   }
 
   private desktop = document.createElement('div');
@@ -181,7 +162,9 @@ export class Overlay {
     const base = this.networkBase ?? location.origin;
     const url = `${base}/phone.html?code=${this.code}`;
     this.urlEl.textContent = url.replace(/^https?:\/\//, '');
-    QRCode.toCanvas(this.qr, url, { margin: 1, width: 196, color: { dark: '#cfefff', light: '#0b1117' } }).catch(() => {});
+    QRCode.toCanvas(this.qr, url, { margin: 1, width: 196, color: { dark: '#cfefff', light: '#0b1117' } }).catch(
+      () => {},
+    );
     if (!this.networkBase && /localhost|127\.0\.0\.1/.test(location.hostname)) {
       this.urlEl.textContent += '  (no LAN address found — is Wi-Fi on?)';
     }

@@ -78,7 +78,7 @@ const PRESETS: Record<QualityTier, QualityConfig> = {
 
 export function parseQualityTier(): QualityTier {
   if (typeof location === 'undefined') return 'medium';
-  const raw = new URLSearchParams(location.search).get('quality')?.toLowerCase();
+  const raw = new URLSearchParams(location.search).get('quality')?.toLowerCase() ?? localStorage.getItem('ghost-quality');
   if (raw === 'low' || raw === 'medium' || raw === 'high') return raw;
   return 'medium';
 }

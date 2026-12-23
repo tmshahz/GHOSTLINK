@@ -11,40 +11,50 @@
     <div id="vignette"></div>
     <div id="uplink"><span>UPLINK</span></div>
 
-    <section id="pairing">
-      <div class="card">
-        <div class="brand">GHOSTLINK</div>
-        <div class="sub">Obsidian Annex · Ground Floor</div>
-        <div class="pair-row">
-          <canvas id="qr" width="196" height="196"></canvas>
-          <div class="pair-info">
-            <div class="label">Scan with your phone</div>
-            <div class="label dim">or open <span id="pair-url">…</span></div>
-            <div class="label">Session code</div>
-            <div id="pair-code">····</div>
-            <div id="pair-status" data-state="connecting">Opening secure channel…</div>
+    <section id="menu">
+      <div id="console">
+        <header><i></i> FIELD OPS &nbsp; / &nbsp; 01 &nbsp; — &nbsp; THE ESTATE</header>
+        <svg id="brand" viewBox="0 0 518 86" aria-label="GHOSTLINK" role="img">
+          <path
+            d="M32 23V8L28 4H10L6 8V78L10 82H28L32 78V45H20 M65 1V85 M91 1V85 M65 43H91 M129 4H147L151 8V78L147 82H129L125 78V8Z M211 23V8L207 4H189L185 8V35L211 51V78L207 82H189L185 78V63 M239 4H273M256 4V85 M304 1V82H332 M365 1V85 M400 85V2L428 84V1 M464 1V85 M495 2L464 48 M475 32L498 84"
+          />
+        </svg>
+        <h1 id="heading"></h1>
+        <div id="pairing" hidden>
+          <div class="pair-row">
+            <canvas id="qr" width="196" height="196"></canvas>
+            <div class="pair-info">
+              <div class="label">Scan with your phone</div>
+              <div class="label dim">or open <span id="pair-url">…</span></div>
+              <div class="label">Session code</div>
+              <div id="pair-code">····</div>
+              <div id="pair-status" data-state="connecting">Opening secure channel…</div>
+            </div>
           </div>
+          <div class="hint">Phone and computer must be on the same Wi-Fi.</div>
         </div>
-        <div class="hint">Phone and computer must be on the same Wi-Fi.</div>
-        <div class="controls">
-          <div><b>WASD</b> move · <b>Shift</b> sprint · <b>C</b> crouch · <b>F</b> flashlight · <b>wheel</b> zoom</div>
-          <div><b>1–3</b> / <b>Q</b> kit · <b>click</b> use item · <b>P</b> desktop phone fallback · <b>`</b> debug</div>
-        </div>
-        <div class="begin">Press <b>Enter</b> to begin</div>
+        <div id="info"></div>
+        <nav id="choices"></nav>
+        <footer>↑ ↓ &nbsp; SELECT &nbsp; &nbsp; ↵ &nbsp; ENTER &nbsp; &nbsp; ESC &nbsp; BACK</footer>
       </div>
     </section>
-
-    <div id="link-pill" hidden>PHONE NOT LINKED</div>
-    <div id="prompt" hidden></div>
-    <div id="subtitle" hidden></div>
-    <div id="kit"></div>
+    <div id="hud" hidden>
+      <div id="link-pill" hidden>PHONE NOT LINKED</div>
+      <div id="prompt" hidden></div>
+      <div id="subtitle" hidden></div>
+      <div id="edge"></div>
+      <div id="reticle"></div>
+      <div id="ring">
+        <svg viewBox="0 0 100 100">
+          <circle cx="50" cy="50" r="43" />
+          <circle id="arc" cx="50" cy="50" r="43" pathLength="100" stroke-dasharray="100" /></svg
+        ><span id="phase"></span>
+      </div>
+      <div id="objective"></div>
+      <div id="health"></div>
+      <div id="wheel"></div>
+    </div>
     <pre id="debug" hidden></pre>
-
-    <section id="end" hidden>
-      <div id="end-title"></div>
-      <div id="end-detail"></div>
-    </section>
-
     <aside id="fallback" hidden>
       <iframe id="fallback-frame" title="Ghostlink desktop fallback"></iframe>
     </aside>

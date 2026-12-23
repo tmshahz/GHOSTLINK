@@ -118,13 +118,13 @@ export class Simulation {
     return left < 1e-7 ? 0 : left;
   }
   readonly world: World;
-  readonly operation?: EstateMission;
+  operation?: EstateMission;
   readonly stats = { kills: 0, knockouts: 0, alarms: 0, timesSpotted: 0, itemsUsed: 0 };
   readonly player: PlayerState;
   readonly devices: DeviceRegistry;
-  readonly guards: GuardSystem;
-  readonly stealth: StealthSystem;
-  readonly items: ItemSystem;
+  guards: GuardSystem;
+  stealth: StealthSystem;
+  items: ItemSystem;
   readonly pickups: PickupRuntime[];
   /** Darts picked up before the pistol. */
   private spareDarts = 0;
@@ -181,6 +181,51 @@ export class Simulation {
     this.say('handler', 'Exterior feeds are live. Get indoors to breach each building.');
   }
 
+  private holds = new Set<string>();
+  get paused() {
+    return this.holds.size > 0;
+  }
+  hold(reason: string, on: boolean) {
+    if (on && this.mission.status === 'active') this.holds.add(reason);
+    else this.holds.delete(reason);
+  }
+
+  // Keep the renderer’s device bindings, callbacks and relay room alive.
+  reset() {
+    this.holds.clear();
+    this.disconnect();
+    this.remote = undefined;
+    const fresh = new Simulation(this.level);
+    this.world.reset(fresh.world);
+    this.devices.byId.forEach((device, id) => {
+      if ('empUntil' in device) delete device.empUntil;
+      Object.assign(device, fresh.devices.byId.get(id));
+    });
+    this.pickups.forEach((p) => (p.taken = false));
+    this.lastPickup = null;
+    this.time = this.alertLevel = this.trace = this.score = this.stride = 0;
+    this.credited.clear();
+    this.lastSounds = [];
+    this.pendingSounds = [];
+    this.stimuli = [];
+    this.zones.clear();
+    fresh.zones.forEach((z) => this.zones.add(z));
+    this.comms.splice(0, this.comms.length, ...fresh.comms);
+    this.mission = fresh.mission;
+    Object.assign(this.stats, fresh.stats);
+    delete this.player.action;
+    delete this.player.travel;
+    delete this.player.hit;
+    delete this.player.marker;
+    Object.assign(this.player, fresh.player);
+    this.spareDarts = fresh.spareDarts;
+    this.spareRounds = fresh.spareRounds;
+    this.guards = fresh.guards;
+    this.items = fresh.items;
+    this.stealth = fresh.stealth;
+    this.operation = fresh.operation && new EstateMission(this);
+  }
+
   /** Real-time multiplier the main loop should apply. */
   get timeScale(): number {
     return this.player.uplink ? UPLINK_TIME_SCALE : 1;
@@ -192,6 +237,7 @@ export class Simulation {
 
   /** Advance the simulation by `dt` GAME seconds (already scaled). */
   step(dt: number, input: SimInput): void {
+    if (this.paused) return;
     if (this.mission.status !== 'active') {
       this.updateDevices(dt);
       return;
@@ -294,6 +340,7 @@ export class Simulation {
   }
 
   requestDeviceAction(deviceId: string, action: string): ActionResult {
+    if (this.paused) return { accepted: false, reason: 'paused' };
     if (this.mission.status !== 'active') return { accepted: false, reason: 'mission-not-active' };
     if (this.items.charges.some((c) => c.id === deviceId)) return { accepted: this.items.trigger(deviceId, action) };
     const rt = this.devices.byId.get(deviceId);
@@ -375,6 +422,7 @@ export class Simulation {
   }
 
   tagFromFeed(id: string, camera: string): ActionResult {
+    if (this.paused) return { accepted: false, reason: 'paused' };
     const guard = this.visibleGuards().find((g) => g.id === id && g.mood !== 'down');
     if (!guard || this.watchId !== camera) return { accepted: false, reason: 'not-visible' };
     guard.tagged = true;
@@ -406,6 +454,7 @@ export class Simulation {
   }
 
   completeHack(kind: HackKind, targetId: string, result: HackResult, hackId?: string): ActionResult {
+    if (this.paused) return { accepted: false, reason: 'paused' };
     if (
       this.mission.status !== 'active' ||
       !result ||
@@ -585,6 +634,13 @@ export class Simulation {
       }));
   }
 
+  get objective() {
+    return this.operation
+      ? this.operation.stolen
+        ? 'Return to the dock'
+        : 'Find the incriminating evidence'
+      : this.level.objective;
+  }
   snapshot(): CompanionSnapshot {
     const devices: DeviceSnapshot[] = this.devices.defs.map((def) => {
       const rt = this.devices.byId.get(def.id)!;
@@ -632,8 +688,9 @@ export class Simulation {
       remoteHackReadyIn: this.remoteHackReadyIn,
       mission: {
         score: this.score,
+        paused: this.paused,
         status: this.mission.status,
-        objective: this.operation?.stolen ? 'Return to the centre dock' : this.level.objective,
+        objective: this.objective,
         ...(['failed', 'complete'].includes(this.mission.status) ? { stats: { ...this.stats } } : {}),
         ...(this.mission.reason ? { reason: this.mission.reason } : {}),
         objectives: this.operation?.objectives() ?? [

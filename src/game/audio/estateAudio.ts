@@ -66,7 +66,8 @@ export class EstateAudio {
       this.player ??= new ClipPlayer();
       await this.player.resume();
       // Decode immediate feedback independently of the longer ambience and music files.
-      void this.player.load(clipNames.filter((name) => !environments.includes(name) && !score.includes(name)))
+      void this.player
+        .load(clipNames.filter((name) => !environments.includes(name) && !score.includes(name)))
         .catch((error: unknown) => console.warn('[ghostlink audio]', error));
       await this.player.load([...environments, ...score]);
       if (this.loops.size) return;
@@ -80,6 +81,14 @@ export class EstateAudio {
     }
   }
 
+  volume = 0.8;
+  private lastGain = -1;
+  reset() {
+    this.previousEffect = this.nextVoice = 0;
+    this.motion.clear();
+    this.previousMix = '';
+    this.alert = 0;
+  }
   toggleMute() {
     this.muted = !this.muted;
     this.player?.mute(this.muted);
@@ -91,17 +100,19 @@ export class EstateAudio {
   consumeStep(yaw: number) {
     if (!this.player) return;
     const { sim } = this;
-    if (sim.player.marker?.at===sim.time && sim.player.marker.head) this.player.play('strike',{gain:0.75,rate:1.7});
-    if (sim.player.hit?.at===sim.time) this.play('strike',0.88);
+    if (sim.player.marker?.at === sim.time && sim.player.marker.head)
+      this.player.play('strike', { gain: 0.75, rate: 1.7 });
+    if (sim.player.hit?.at === sim.time) this.play('strike', 0.88);
     for (const sound of sim.lastSounds) {
       if (sound.source === 'player' && (sound.category === 'footstep' || sound.category === 'sprint')) {
         const stance = sim.player.stance;
         const running = sound.category === 'sprint';
         if (stance === 'prone') this.play('cloth', 0.18);
-        else this.footstep(sound.position, {
-          gain: running ? 0.74 : stance === 'crouch' ? 0.26 : 0.51,
-          rate: running ? 0.92 : stance === 'crouch' ? 1.08 : 1,
-        });
+        else
+          this.footstep(sound.position, {
+            gain: running ? 0.74 : stance === 'crouch' ? 0.26 : 0.51,
+            rate: running ? 0.92 : stance === 'crouch' ? 1.08 : 1,
+          });
       }
     }
 
@@ -115,10 +126,15 @@ export class EstateAudio {
     let heard: { mix: ClipMix; mood: GuardState['mood']; index: number; priority: number } | undefined;
     for (let index = 0; index < sim.guards.guards.length; index++) {
       const guard = sim.guards.guards[index];
-      if(guard.fired?.at===sim.time) this.at('shot',guard.position,0.95,55,yaw);
-      if(guard.aimingAt===sim.time) this.at('place',guard.position,1,40,yaw);
+      if (guard.fired?.at === sim.time) this.at('shot', guard.position, 0.95, 55, yaw);
+      if (guard.aimingAt === sim.time) this.at('place', guard.position, 1, 40, yaw);
       const previous = this.motion.get(guard.id);
-      const state = { position: guard.position, stride: previous?.stride ?? index % 4 * 0.16, mood: guard.mood, bark: guard.bark };
+      const state = {
+        position: guard.position,
+        stride: previous?.stride ?? (index % 4) * 0.16,
+        mood: guard.mood,
+        bark: guard.bark,
+      };
       this.motion.set(guard.id, state);
       if (previous && (guard.mood === 'down' || !sameFloor(previous.position, guard.position))) state.stride = 0;
       if (previous && guard.mood !== 'down') {
@@ -145,7 +161,7 @@ export class EstateAudio {
     }
     const now = this.player.context.currentTime;
     if (heard && (heard.priority > this.voicePriority || now >= this.nextVoice)) {
-      this.player.play(`voice-${voiceTone(heard.mood)}-${heard.index % 2 + 1}`, heard.mix);
+      this.player.play(`voice-${voiceTone(heard.mood)}-${(heard.index % 2) + 1}`, heard.mix);
       this.nextVoice = now + 0.8;
       this.voicePriority = heard.priority;
     }
@@ -154,6 +170,11 @@ export class EstateAudio {
   update(yaw: number) {
     if (!this.player) return;
     const { sim } = this;
+    const gain = this.muted ? 0 : this.volume * (sim.paused ? 0.18 : 1);
+    if (gain !== this.lastGain) {
+      this.player.master.gain.setTargetAtTime(gain, this.player.context.currentTime, 0.035);
+      this.lastGain = gain;
+    }
     const p = sim.player;
     const status = sim.mission.status;
     if (this.mission !== status && status === 'complete') this.play('extract', 0.72);
@@ -162,9 +183,9 @@ export class EstateAudio {
     if (status === 'active') {
       if (this.equipment !== p.equipped && p.equipped) this.play('cloth', 0.29);
       if (this.flashlight !== p.flashlight) this.play('door', 0.16);
-      if (p.travel && !this.travelling) this.play('cloth', 0.40);
-      if (this.pickup !== sim.lastPickup && sim.lastPickup) this.play('pickup', 0.40);
-      if (p.uplink && !this.uplink) this.play('uplink', 0.40);
+      if (p.travel && !this.travelling) this.play('cloth', 0.4);
+      if (this.pickup !== sim.lastPickup && sim.lastPickup) this.play('pickup', 0.4);
+      if (p.uplink && !this.uplink) this.play('uplink', 0.4);
       if (sim.zones.size > this.zones) this.play('success', 0.51);
       if (sim.alertLevel >= 2 && this.alert < 2) this.play('warning', 0.47);
       for (const { def, locked } of sim.devices.doors) {
@@ -187,15 +208,21 @@ export class EstateAudio {
 
     if (!this.loops.size) return;
     const environment = this.environment(p.position);
-    const mix = `${environment}/${status}/${sim.alertLevel}/${p.uplink}`;
+    const phase = sim.guards.threat.phase;
+    const mix = [environment, status, phase, p.uplink].join('/');
     if (mix === this.previousMix) return;
     this.previousMix = mix;
     const active = status === 'active';
-    const level = sim.alertLevel;
+    const level = phase === 'clear' ? 0 : phase === 'caution' ? 1 : 2;
     const duck = p.uplink ? 0.58 : 1;
     const now = this.player.context.currentTime;
     for (const name of environments) {
-      const gain = active && name === environment ? (name === 'dock' ? 0.60 : 0.42) * duck : 0;
+      const gain =
+        status === 'briefing' && name === 'dock'
+          ? 0.48
+          : active && name === environment
+            ? (name === 'dock' ? 0.6 : 0.42) * duck
+            : 0;
       this.loops.get(name)?.gain.setTargetAtTime(gain, now, 0.45);
     }
     const layers = active ? [0.11, level >= 1 ? 0.24 : 0, level >= 2 ? 0.31 : 0] : [0, 0, 0];
@@ -246,7 +273,7 @@ export class EstateAudio {
     return {
       gain: volume,
       pan,
-      cutoff: blocked ? 780 : 12000 - 6900 * distance / range,
+      cutoff: blocked ? 780 : 12000 - (6900 * distance) / range,
     };
   }
 }

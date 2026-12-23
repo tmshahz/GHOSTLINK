@@ -59,3 +59,32 @@ it('renders only the subscribed camera at feed cadence and stops immediately on 
   bridge.update(0.5);
   expect(render).toHaveBeenCalledTimes(4);
 });
+
+it('holds simulation and rejects requests while streaming, preserving the channel on reset', () => {
+  const { sim, bridge } = connect();
+  const client = bridge.client;
+  sim.hold('menu', true);
+  sim.hold('another', true);
+  sim.hold('another', false);
+  const before = sim.snapshot();
+  sim.step(4, { move: { x: 1, z: 0 }, sprint: true, crouch: false });
+  peer.onData!({ type: 'REQUEST_DEVICE_ACTION', requestId: '1', deviceId: 'cam0', action: 'disable' });
+  expect(client.send).toHaveBeenCalledWith({
+    type: 'ACTION_RESULT',
+    requestId: '1',
+    accepted: false,
+    reason: 'paused',
+  });
+  bridge.update(0.25);
+  expect(before.mission.paused).toBe(true);
+  expect(sim.snapshot()).toEqual(before);
+  expect(client.send).toHaveBeenCalledWith({ type: 'SESSION_STATE', state: before });
+  bridge.reset();
+  expect(bridge.client).toBe(client);
+  expect(sim.paused).toBe(false);
+  expect(sim.mission.status).toBe('briefing');
+  sim.start();
+  expect(sim.requestDeviceAction('cam0', 'disable').accepted).toBe(true);
+  bridge.reset();
+  expect(sim.devices.cameras[0].mode).toBe('online');
+});

@@ -74,6 +74,12 @@ export class World {
     }
   }
 
+  reset(fresh: World) {
+    this.grids = fresh.grids;
+    this.smoke.length = 0;
+    this.revision++;
+  }
+
   tile(tx: number, tz: number, floor = 0): TileInfo {
     if (tx < 0 || tz < 0 || tx >= this.width || tz >= this.height) return tileInfo(' ');
     return this.grids.get(floor)?.[tz * this.width + tx] ?? tileInfo(' ');

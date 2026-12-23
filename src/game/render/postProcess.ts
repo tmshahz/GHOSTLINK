@@ -197,7 +197,12 @@ export class PostProcess {
     this.gradePass.uniforms.uResolution.value.set(w, h);
   }
 
-  render(time: number) {
+  dispose() {
+    for (const pass of this.composer.passes) pass.dispose();
+    this.composer.dispose();
+  }
+  render(time: number, brightness = 1) {
+    this.gradePass.uniforms.uExposure.value = 1.08 * brightness;
     this.gradePass.uniforms.uTime.value = time;
     this.gradePass.uniforms.uCameraNear.value = this.camera.near;
     this.gradePass.uniforms.uCameraFar.value = this.camera.far;

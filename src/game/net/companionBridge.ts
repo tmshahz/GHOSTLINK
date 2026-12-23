@@ -56,6 +56,11 @@ export class CompanionBridge {
     this.flushComms();
   }
 
+  reset() {
+    this.sim.reset();
+    if (this.client.linked) this.sendFullState();
+  }
+
   private sendFullState() {
     this.client.send({ type: 'MAP', map: this.sim.mapSnapshot() });
     this.client.send({ type: 'SESSION_STATE', state: this.sim.snapshot() });
@@ -71,6 +76,12 @@ export class CompanionBridge {
 
   private handle(e: CompanionToGameEvent) {
     if (!e || typeof e !== 'object' || !('type' in e)) return;
+    if (this.sim.paused) {
+      if ('requestId' in e)
+        this.client.send({ type: 'ACTION_RESULT', requestId: e.requestId, accepted: false, reason: 'paused' });
+      if (e.type === 'PHONE_RELEASED' || e.type === 'HACK_FINISHED') this.sim.setUplink(false);
+      return;
+    }
     switch (e.type) {
       case 'HELLO':
         if (e.protocol !== PROTOCOL_VERSION) console.warn('[ghostlink] phone protocol mismatch', e.protocol);

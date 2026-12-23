@@ -25,7 +25,9 @@ export class GameView {
   readonly renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   readonly scene = new THREE.Scene();
   readonly rig = new CameraRig();
-  readonly quality: QualityConfig = getQualityConfig();
+  brightness = 1;
+  reduced = false;
+  quality: QualityConfig = getQualityConfig();
   private level: LevelMesh;
   private devices: DevicesView;
   private flashlights: FlashlightsView;
@@ -34,7 +36,7 @@ export class GameView {
   private player = new Actor('operative');
   private guards: Actor[];
   private prisoner = new Actor('prisoner');
-  private signals:Signals;
+  private signals: Signals;
   private effects: ItemsWithEffects;
   private cones: THREE.Mesh[] = [];
   private debug = false;
@@ -86,7 +88,8 @@ export class GameView {
     this.devices = new DevicesView(sim, this.quality);
     this.flashlights = new FlashlightsView(sim, this.quality);
     this.atmosphere = new Atmosphere(sim.world, this.quality.rainDrops);
-    this.signals=new Signals(sim); this.scene.add(this.signals.root);
+    this.signals = new Signals(sim);
+    this.scene.add(this.signals.root);
     this.effects = new ItemsWithEffects(sim);
     this.scene.add(
       this.prisoner.rig.root,
@@ -116,6 +119,36 @@ export class GameView {
     window.addEventListener('resize', () => this.resize());
   }
 
+  applyQuality() {
+    const next = getQualityConfig();
+    if (next.tier === this.quality.tier) return;
+    this.quality = next;
+    for (const { group } of [this.devices, this.flashlights, this.atmosphere]) {
+      this.scene.remove(group);
+      group.traverse((o) => {
+        if (o instanceof THREE.Light) o.dispose();
+        if (
+          o instanceof THREE.Mesh ||
+          o instanceof THREE.LineSegments ||
+          o instanceof THREE.Points ||
+          o instanceof THREE.Sprite
+        ) {
+          o.geometry.dispose();
+          const materials = Array.isArray(o.material) ? o.material : [o.material];
+          materials.forEach((m) => m.dispose());
+        }
+      });
+    }
+    this.post?.dispose();
+    this.post = null;
+    this.resize();
+    this.devices = new DevicesView(this.sim, next);
+    this.flashlights = new FlashlightsView(this.sim, next);
+    this.atmosphere = new Atmosphere(this.sim.world, next.rainDrops);
+    this.scene.add(this.devices.group, this.flashlights.group, this.atmosphere.group);
+    this.post = new PostProcess(this.renderer, this.scene, this.rig.camera, next);
+  }
+
   setDebug(on: boolean) {
     this.debug = on;
   }
@@ -123,7 +156,9 @@ export class GameView {
   private resize() {
     const cap = this.quality.pixelRatioCap;
     const maxPx = this.quality.maxPixels;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, cap, Math.sqrt(maxPx / Math.max(1, innerWidth * innerHeight))));
+    this.renderer.setPixelRatio(
+      Math.min(window.devicePixelRatio, cap, Math.sqrt(maxPx / Math.max(1, innerWidth * innerHeight))),
+    );
     this.renderer.setSize(innerWidth, innerHeight);
     this.rig.camera.aspect = innerWidth / innerHeight;
     this.post?.resize(innerWidth, innerHeight);
@@ -142,7 +177,8 @@ export class GameView {
     this.signals.update(feed);
     const q = this.sim.operation?.prisoner;
     const root = this.prisoner.rig.root;
-    root.visible = !!q && !q.rescued && distance(q.position, focus) < 65 && this.sim.world.hasLineOfSight(focus, q.position);
+    root.visible =
+      !!q && !q.rescued && distance(q.position, focus) < 65 && this.sim.world.hasLineOfSight(focus, q.position);
     if (q && root.visible) {
       root.position.set(q.position.x, elevation(q.position), q.position.z);
       root.rotation.y = -q.facing;
@@ -222,6 +258,17 @@ export class GameView {
     this.player.player(p, this.sim.time, this.sim.operation?.prisoner.following);
     const showPlayer = this.rig.follow(this.sim, this.player.rig.root.position, dt, this.player.rig.eyeHeight);
     this.player.rig.root.visible = showPlayer;
+    const camera = this.rig.camera;
+    if (this.sim.mission.status === 'briefing') {
+      const x = p.position.x,
+        z = p.position.z,
+        drift = Math.sin(time * 0.12);
+      camera.position.set(x - 2.7 + drift * 0.5, 1.36 + drift * 0.1, z + 4.8);
+      camera.lookAt(x - 2.35, 1.32, z - 4.5);
+      camera.updateMatrixWorld();
+    } else if (p.hit && this.sim.time - p.hit.at < 0.23) {
+      camera.rotateX((this.reduced ? 0.012 : 0.05) * Math.sin(((this.sim.time - p.hit.at) * Math.PI) / 0.23));
+    }
 
     // Position subtle operative silhouette rim slightly behind shoulders toward camera
     if (showPlayer) {
@@ -230,16 +277,21 @@ export class GameView {
       const dx = cam.x - pr.x;
       const dz = cam.z - pr.z;
       const len = Math.hypot(dx, dz) || 1;
-      this.rimLight.position.set(pr.x + (dx / len) * 0.65, pr.y + this.player.rig.eyeHeight * 0.85 + 0.25, pr.z + (dz / len) * 0.65);
+      this.rimLight.position.set(
+        pr.x + (dx / len) * 0.65,
+        pr.y + this.player.rig.eyeHeight * 0.85 + 0.25,
+        pr.z + (dz / len) * 0.65,
+      );
       this.rimLight.intensity = 0.55;
     } else {
       this.rimLight.intensity = 0;
     }
 
+    this.effects.reduced = this.reduced;
     this.effects.update(time);
     this.atmosphere.update(dt, time, indoor > 0.5, p.position);
     if (this.post) {
-      this.post.render(time);
+      this.post.render(time, this.brightness);
     } else {
       this.renderer.setRenderTarget(null);
       this.renderer.render(this.scene, this.rig.camera);

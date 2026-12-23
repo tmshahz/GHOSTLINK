@@ -7,6 +7,8 @@ export class Input {
   private stance = 'stand';
   private right = false;
   private unlockedLook = false;
+  sensitivity = 1;
+  invert = false;
   wheel = 0;
   enabled = false;
   constructor(
@@ -14,12 +16,11 @@ export class Input {
     private rig: CameraRig,
   ) {
     window.addEventListener('keydown', (e) => {
-      if (e.repeat || e.target instanceof HTMLInputElement) return;
+      if (!this.enabled || e.repeat || e.target instanceof HTMLInputElement) return;
       this.keys.add(e.code);
       this.pressed.add(e.code);
       if (e.code === 'KeyC') this.stance = this.stance === 'crouch' ? 'stand' : 'crouch';
       if (e.code === 'KeyZ') this.stance = this.stance === 'prone' ? 'stand' : 'prone';
-      if (e.code === 'Enter' && !this.enabled) this.lock();
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
     window.addEventListener('blur', () => this.clear());
@@ -34,7 +35,7 @@ export class Input {
     canvas.addEventListener(
       'wheel',
       (e) => {
-        this.wheel = Math.sign(e.deltaY);
+        if (this.enabled) this.wheel = Math.sign(e.deltaY);
       },
       { passive: true },
     );
@@ -53,9 +54,10 @@ export class Input {
     });
     window.addEventListener('mousemove', (e) => {
       if (document.pointerLockElement !== canvas && !(this.unlockedLook && e.target === canvas && this.enabled)) return;
-      const sensitivity = this.right ? 0.00155 : 0.003;
+      if (!this.enabled) return;
+      const sensitivity = this.sensitivity * (this.right ? 0.00155 : 0.003);
       rig.yaw += e.movementX * sensitivity;
-      rig.pitch = Math.max(-1.15, Math.min(1.1, rig.pitch - e.movementY * sensitivity));
+      rig.pitch = Math.max(-1.15, Math.min(1.1, rig.pitch - e.movementY * sensitivity * (this.invert ? -1 : 1)));
     });
   }
   lock() {
@@ -67,7 +69,14 @@ export class Input {
       this.unlockedLook = true;
     });
   }
+  reset() {
+    this.stance = 'stand';
+    this.clear();
+    this.rig.pitch = -0.13;
+    this.rig.yaw = -Math.PI / 2;
+  }
   clear() {
+    this.wheel = 0;
     this.keys.clear();
     this.pressed.clear();
     this.right = false;
