@@ -6,18 +6,7 @@
  */
 import * as THREE from 'three';
 import type { CharacterKind, CharacterRig, HeldItem, PoseName } from './index';
-import {
-  PALETTE,
-  boxGeo,
-  collectDispose,
-  cylGeo,
-  emissive,
-  mesh,
-  rimStd,
-  sphGeo,
-  std,
-  taperGeo,
-} from './cache';
+import { PALETTE, boxGeo, collectDispose, cylGeo, emissive, mesh, rimStd, sphGeo, std, taperGeo } from './cache';
 import { createHeldItem } from './items';
 import { applyMap, fabricTexture } from './textures';
 
@@ -153,19 +142,19 @@ function lookFor(kind: CharacterKind): Look {
 
   switch (kind) {
     case 'operative': {
-      const cloth = rimStd('op-cloth', 0x2b343e, 0.78, 0.1, 0x3b7ca0, 0.34);
+      const cloth = rimStd('op-cloth', 0x2b343e, 0.78, 0.1, 0x8fa6b7, 0.39);
       applyMap(cloth, fabricTexture('op', 0x2b343e));
       return {
-        height: 1.78,
+        height: 1.68,
         bulk: 0.98,
         cloth,
-        clothDark: rimStd('op-dark', 0x1b222a, 0.7, 0.18, 0x4388ad, 0.36),
+        clothDark: rimStd('op-dark', 0x1b222a, 0.7, 0.18, 0x758693, 0.36),
         vest: rimStd('op-vest', 0x212932, 0.64, 0.22, 0x4994ba, 0.38),
         pants: rimStd('op-pants', 0x252d36, 0.82, 0.08, 0x3a7696, 0.32),
         leather,
         metal,
         skin,
-        accent: emissive('ghost', PALETTE.ghost, 2.2),
+        accent: std('op-horn', 0x443931, 0.41, 0.22),
         boot,
       };
     }
@@ -173,7 +162,7 @@ function lookFor(kind: CharacterKind): Look {
       const cloth = rimStd('gd-cloth', 0x525e6b, 0.82, 0.06, 0x2f5372, 0.22);
       applyMap(cloth, fabricTexture('gd', 0x525e6b));
       return {
-        height: 1.8,
+        height: 1.84,
         bulk: 1.04,
         cloth,
         clothDark: rimStd('gd-dark', 0x2e3740, 0.76, 0.12, 0x2e506d, 0.22),
@@ -190,7 +179,7 @@ function lookFor(kind: CharacterKind): Look {
       const cloth = rimStd('hv-cloth', 0x3d4752, 0.72, 0.2, 0x325777, 0.24);
       applyMap(cloth, fabricTexture('hv', 0x3d4752));
       return {
-        height: 1.9,
+        height: 1.94,
         bulk: 1.26,
         cloth,
         clothDark: rimStd('hv-dark', 0x252d35, 0.56, 0.36, 0x396285, 0.26),
@@ -280,23 +269,45 @@ function dressHead(kind: CharacterKind, head: THREE.Object3D, look: Look) {
   // Subtle nose bridge
   head.add(mesh(boxGeo(), look.skin, 0.032, 0.04, 0.024, 0.112, 0.145, 0));
 
-  if (kind !== 'operative') {
+  {
     const eyeMat = std('eye', 0x161210, 0.35, 0.1);
     head.add(mesh(boxGeo(), eyeMat, 0.02, 0.016, 0.032, 0.104, 0.16, -0.036));
     head.add(mesh(boxGeo(), eyeMat, 0.02, 0.016, 0.032, 0.104, 0.16, 0.036));
   }
 
   if (kind === 'operative') {
-    // Sleek stealth balaclava, tactical headset, wraparound Ghostlink cyan NVG visor
-    head.add(mesh(sphGeo(10, 8), look.clothDark, 0.21, 0.22, 0.195, 0.005, 0.165, 0));
-    head.add(mesh(cylGeo(8), look.clothDark, 0.155, 0.095, 0.16, 0.035, 0.085, 0));
-    // Tactically angled visor housing + crisp cyan optic bar
-    addTilted(head, boxGeo(), look.vest, 0.06, 0.058, 0.175, 0.095, 0.165, 0, 0, 0, -0.08);
-    addTilted(head, boxGeo(), look.accent, 0.025, 0.026, 0.148, 0.122, 0.165, 0, 0, 0, -0.08);
-    // Ear comms cups + tiny antenna stub
-    head.add(mesh(cylGeo(8), look.metal, 0.045, 0.065, 0.045, 0.0, 0.15, -0.1));
-    head.add(mesh(cylGeo(8), look.metal, 0.045, 0.065, 0.045, 0.0, 0.15, 0.1));
-    addTilted(head, cylGeo(6), look.metal, 0.01, 0.12, 0.01, -0.03, 0.24, -0.095, 0, 0, 0.2);
+    const hair = std('op-hair', 0x15110e, 0.92);
+    const wool = rimStd('pakol', 0x242427, 0.94, 0.03, 0xa8a399, 0.32);
+    head.add(mesh(sphGeo(12, 8), hair, 0.16, 0.22, 0.2, -0.052, 0.151, 0));
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 8 - 0.5) * Math.PI;
+      head.add(
+        mesh(
+          sphGeo(7, 5),
+          hair,
+          0.073,
+          0.104,
+          0.064,
+          -0.09 * Math.cos(a) - 0.02,
+          0.103 + 0.015 * Math.cos(i * 2),
+          0.084 * Math.sin(a),
+        ),
+      );
+    }
+    head.add(mesh(taperGeo(0.5, 0.38, 10), hair, 0.16, 0.085, 0.161, 0.045, 0.078, 0));
+    for (const side of [-1, 1]) {
+      addTilted(head, boxGeo(), hair, 0.027, 0.012, 0.055, 0.105, 0.182, 0.038 * side, side * 0.15, 0, 0);
+      addTilted(head, sphGeo(7, 5), hair, 0.045, 0.028, 0.08, 0.11, 0.111, 0.027 * side, side * 0.18, 0, 0);
+      head.add(mesh(sphGeo(6, 4), look.skin, 0.036, 0.054, 0.026, 0.008, 0.145, 0.092 * side));
+    }
+    addTilted(head, sphGeo(16, 8), wool, 0.293, 0.104, 0.259, -0.008, 0.264, 0, 0.05, 0, 0.03);
+    const brim = new THREE.Mesh(new THREE.TorusGeometry(0.119, 0.029, 7, 18), wool);
+    brim.rotation.x = Math.PI / 2 + 0.045;
+    brim.scale.y = 0.91;
+    brim.position.set(-0.004, 0.232, 0);
+    head.add(brim);
+    addTilted(head, cylGeo(8), std('cigar', 0x62381c, 0.85), 0.016, 0.119, 0.016, 0.166, 0.097, 0.045, 0, 0, 1.65);
+    head.add(mesh(sphGeo(8, 6), emissive('ember', 0xff6525, 0.65), 0.013, 0.015, 0.015, 0.226, 0.092, 0.045));
   } else if (kind === 'guard') {
     // Close-cropped hair cap tucked cleanly inside head, peaked patrol cap + visor brim + earpiece
     const hair = std('hair-short', 0x1d1814, 0.85, 0.03);
@@ -352,24 +363,24 @@ function dressTorso(kind: CharacterKind, hips: THREE.Object3D, spine: THREE.Obje
   spine.add(mesh(boxGeo(), look.cloth, 0.18 * b, 0.11, 0.42 * b, 0, 0.425, 0));
 
   // Belt buckle + side utility pouches for tactical characters
-  if (kind !== 'prisoner') {
+  if (kind !== 'operative' && kind !== 'prisoner') {
     hips.add(mesh(boxGeo(), look.metal, 0.025, 0.045, 0.055, 0.118 * b, 0.05, 0));
     hips.add(mesh(boxGeo(), look.vest, 0.08, 0.09, 0.055, 0.04, 0.02, -0.165 * b));
     hips.add(mesh(boxGeo(), look.leather, 0.075, 0.13, 0.05, 0.02, -0.02, 0.165 * b));
   }
 
   if (kind === 'operative') {
-    // Fitted stealth rig and front magazine pouches
-    spine.add(mesh(boxGeo(), look.vest, 0.23, 0.27, 0.34, 0.015, 0.28, 0));
-    // Front tactical magazine pouches (3 across chest)
-    for (const z of [-0.095, 0, 0.095]) {
-      spine.add(mesh(boxGeo(), look.clothDark, 0.045, 0.11, 0.065, 0.135, 0.21, z));
+    const edge = rimStd('op-edge', 0x36383a, 0.74, 0.06, 0xa0b2bd, 0.43);
+    spine.add(mesh(taperGeo(0.49, 0.54, 12), look.cloth, 0.3, 0.28, 0.4, 0, 0.03, 0));
+    spine.add(mesh(taperGeo(0.55, 0.49, 12), look.cloth, 0.293, 0.42, 0.421, 0, 0.267, 0));
+    spine.add(mesh(taperGeo(0.53, 0.5, 12), edge, 0.236, 0.143, 0.255, -0.014, 0.492, 0));
+    for (const side of [-1, 1]) {
+      addTilted(spine, boxGeo(), edge, 0.038, 0.357, 0.073, 0.143, 0.302, 0.068 * side, 0.33 * side, 0, -0.04);
+      addTilted(spine, boxGeo(), look.cloth, 0.042, 0.1, 0.121, 0.13, 0.443, 0.115 * side, -0.3 * side, 0, -0.12);
+      spine.add(mesh(sphGeo(8, 6), look.cloth, 0.187, 0.142, 0.157, 0, 0.409, 0.201 * side));
     }
-    // Shoulder harness straps & sculpted deltoid caps
-    spine.add(mesh(boxGeo(), look.leather, 0.235, 0.045, 0.05, 0.01, 0.455, -0.12));
-    spine.add(mesh(boxGeo(), look.leather, 0.235, 0.045, 0.05, 0.01, 0.455, 0.12));
-    spine.add(mesh(sphGeo(8, 6), look.clothDark, 0.145, 0.11, 0.13, 0, 0.43, -0.22));
-    spine.add(mesh(sphGeo(8, 6), look.clothDark, 0.145, 0.11, 0.13, 0, 0.43, 0.22));
+    spine.add(mesh(sphGeo(8, 5), look.accent, 0.023, 0.033, 0.033, 0.155, 0.115, 0));
+    spine.add(mesh(boxGeo(), edge, 0.012, 0.48, 0.008, -0.145, 0.192, 0));
   } else if (kind === 'guard') {
     // Bulky patrol plate carrier, front pouches, shoulder radio with whip & red status LED
     spine.add(mesh(boxGeo(), look.vest, 0.27, 0.31, 0.39, 0.015, 0.28, 0));
@@ -482,12 +493,13 @@ function dressLimbs(
   }
 
   if (kind === 'operative') {
-    // Left-wrist Ghostlink uplink cuff + tactical knee pads + right-thigh drop holster
-    forearmL.add(mesh(boxGeo(), look.clothDark, 0.068, 0.062, 0.074, 0.0, -0.21, 0));
-    forearmL.add(mesh(boxGeo(), look.accent, 0.018, 0.036, 0.048, 0.038, -0.21, 0));
-    shinL.add(mesh(boxGeo(), look.clothDark, 0.045, 0.09, 0.09, 0.055, -0.02, 0));
-    shinR.add(mesh(boxGeo(), look.clothDark, 0.045, 0.09, 0.09, 0.055, -0.02, 0));
-    legR.add(mesh(boxGeo(), look.vest, 0.08, 0.14, 0.05, 0.01, -0.18, 0.08));
+    for (const wrist of [forearmL, forearmR]) wrist.add(mesh(cylGeo(8), look.boot, 0.093, 0.095, 0.092, 0, -0.232, 0));
+  } else if (kind === 'guard') {
+    const patch = std('unit-patch', 0xed8628, 0.78);
+    for (const [i, arm] of [armL, armR].entries()) {
+      arm.add(mesh(boxGeo(), look.clothDark, 0.155, 0.111, 0.155, 0, -0.03, 0));
+      arm.add(mesh(boxGeo(), patch, 0.089, 0.059, 0.028, 0, -0.102, i ? 0.065 : -0.065));
+    }
   } else if (kind === 'guard-heavy') {
     // Heavy armored elbow pads, shin greaves, and thigh armor plates
     forearmL.add(mesh(boxGeo(), look.vest, 0.07, 0.13, 0.11, -0.03, -0.08, 0));
@@ -529,7 +541,7 @@ function fillPose(out: PoseBuf, name: PoseName, t: number, speed: number, kind: 
   // Negative shinRZ bends the knee BACKWARD (never forward!)
   out.shinLRZ = -0.05;
   out.shinRRZ = -0.05;
-  out.eye = kind === 'prisoner' ? 1.54 : 1.65;
+  out.eye = kind === 'prisoner' ? 1.54 : kind==='operative'?1.8:1.65;
 
   const walkish = name === 'walk' || name === 'run' || name === 'idle';
   if (walkish) {
@@ -589,8 +601,8 @@ function fillPose(out: PoseBuf, name: PoseName, t: number, speed: number, kind: 
     out.headRZ = 0.28;
     out.legLRZ = (moving ? 0.98 : 1.14) + s * amp;
     out.legRRZ = (moving ? 0.98 : 0.86) - s * amp;
-    out.shinLRZ = (moving ? -1.58 - Math.max(0, -s) * 0.26 : -1.58);
-    out.shinRRZ = (moving ? -1.58 - Math.max(0, s) * 0.26 : -1.68);
+    out.shinLRZ = moving ? -1.58 - Math.max(0, -s) * 0.26 : -1.58;
+    out.shinRRZ = moving ? -1.58 - Math.max(0, s) * 0.26 : -1.68;
     out.armLRZ = 0.26 - s * amp * 0.5;
     out.armRRZ = 0.26 + s * amp * 0.5;
     out.foreLRZ = 0.52;
@@ -791,6 +803,52 @@ function applyPose(j: CharacterRig['joints'], p: PoseBuf) {
   j.shinR.rotation.set(0, 0, p.shinRRZ);
 }
 
+// Two shaped half panels pivot independently from the waist. The four
+// horizontal rings widen below the hips and open along both seams.
+function coat(hips: THREE.Object3D) {
+  const fabric = rimStd('op-skirt', 0x1d2025, 0.86, 0.02, 0x96aabb, 0.39);
+  fabric.side = THREE.DoubleSide;
+  const panels = [-1, 1].map((side) => {
+    const vertices: number[] = [],
+      indices: number[] = [];
+    for (let row = 0; row < 4; row++) {
+      const t = [0, 0.26, 0.63, 1][row];
+      for (let col = 0; col <= 14; col++) {
+        const angle = (col * Math.PI) / 14;
+        const fold = Math.cos(8 * angle) * t * 0.018;
+        vertices.push(
+          (0.157 + 0.103 * t + fold) * Math.cos(angle) - 0.055 * t,
+          -0.81 * t + 0.03 * t * Math.cos(angle),
+          side * ((0.2 + 0.094 * t + fold) * Math.sin(angle) + 0.017 * t * t),
+        );
+        const n = row * 15 + col;
+        if (row && col) indices.push(n - 16, n - 1, n, n - 16, n, n - 15);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    const panel = new THREE.Mesh(geo, fabric);
+    panel.position.y = 0.223;
+    panel.castShadow = true;
+    hips.add(panel);
+    return panel;
+  });
+  return (p: PoseBuf, t: number, speed: number) => {
+    const crouch = THREE.MathUtils.clamp((0.86 - p.hipsY) * 3, 0, 1);
+    const prone = Math.abs(p.hipsRZ) > 1;
+    for (let i = 0; i < 2; i++) {
+      const panel = panels[i],
+        thigh = i ? p.legRRZ : p.legLRZ;
+      panel.scale.y = prone ? 0.76 : 1 - 0.35 * crouch;
+      panel.scale.x = prone ? 0.69 : 1;
+      panel.rotation.z = prone ? 0 : Math.min(0.36, thigh * 0.45) - speed * 0.42 - crouch * 0.23;
+      panel.rotation.x = (i ? -1 : 1) * (speed * 0.18 + 0.025 * Math.sin(t * 5 + i));
+    }
+  };
+}
+
 export function createCharacter(kind: CharacterKind): CharacterRig {
   const look = lookFor(kind);
   const root = new THREE.Group();
@@ -816,11 +874,16 @@ export function createCharacter(kind: CharacterKind): CharacterRig {
 
   const joints = { hips, spine, head, armL, armR, forearmL, forearmR, handL, handR, legL, legR, shinL, shinR };
 
+  const tails = kind === 'operative' ? coat(hips) : null;
   const current = new PoseBuf();
   const target = new PoseBuf();
   fillPose(current, 'idle', 0, 0, kind);
   applyPose(joints, current);
 
+  // Normalize the actual dressed silhouette including headwear.
+  const bounds = new THREE.Box3().setFromObject(root, true);
+  const scale = look.height / bounds.max.y;
+  root.scale.set(scale, scale, scale);
   let held: HeldItem = 'none';
   let heldObj: THREE.Group | null = null;
   let lastName: PoseName = 'idle';
@@ -831,7 +894,7 @@ export function createCharacter(kind: CharacterKind): CharacterRig {
     kind,
     root,
     joints,
-    eyeHeight: current.eye,
+    eyeHeight: current.eye * scale,
     pose(name: PoseName, t: number, speed = 0) {
       if (disposed) return;
       const dt = lastT === 0 && t === 0 ? 1 / 60 : Math.min(0.05, Math.abs(t - lastT) || 1 / 60);
@@ -841,7 +904,8 @@ export function createCharacter(kind: CharacterKind): CharacterRig {
       const a = 1 - Math.exp(-POSE_BLEND * dt);
       current.lerp(target, a);
       applyPose(joints, current);
-      rig.eyeHeight = current.eye;
+      tails?.(current, t, speed);
+      rig.eyeHeight = current.eye * scale;
     },
     hold(item: HeldItem) {
       if (disposed || item === held) return;

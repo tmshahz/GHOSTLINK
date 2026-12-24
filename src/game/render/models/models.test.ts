@@ -1,14 +1,7 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { countTriangles, disposeModelCache } from './cache';
-import {
-  CHARACTER_KINDS,
-  HELD_ITEMS,
-  POSE_NAMES,
-  PROP_KINDS,
-  createCharacter,
-  createProp,
-} from './index';
+import { CHARACTER_KINDS, HELD_ITEMS, POSE_NAMES, PROP_KINDS, createCharacter, createProp } from './index';
 import { BIG_PROPS } from './props';
 
 afterAll(() => {
@@ -25,7 +18,10 @@ describe('character kit', () => {
       expect(rig.joints.handR).toBeTruthy();
       const tris = countTriangles(rig.root);
       expect(tris).toBeGreaterThan(200);
-      expect(tris).toBeLessThanOrEqual(3000);
+      expect(tris).toBeLessThanOrEqual(kind === 'operative' ? 6000 : 4000);
+      const top = new THREE.Box3().setFromObject(rig.root, true).max.y;
+      if (kind === 'operative') expect(top).toBeCloseTo(1.68, 2);
+      if (kind.startsWith('guard') || kind === 'colonel') expect(top).toBeGreaterThan(1.8);
       rig.dispose();
     }
   });

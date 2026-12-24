@@ -33,7 +33,19 @@ export type PoseName =
   | 'down-unconscious'
   | 'down-dead';
 
-export type HeldItem = 'smoke' | 'none' | 'tranq-pistol' | 'pistol' | 'knife' | 'knuckles' | 'binoculars' | 'noise-maker' | 'emp' | 'c4' | 'phone' | 'flashlight';
+export type HeldItem =
+  | 'smoke'
+  | 'none'
+  | 'tranq-pistol'
+  | 'pistol'
+  | 'knife'
+  | 'knuckles'
+  | 'binoculars'
+  | 'noise-maker'
+  | 'emp'
+  | 'c4'
+  | 'phone'
+  | 'flashlight';
 
 /** Named joints the game may attach things to (lights, held items) or read positions from. */
 export interface CharacterRig {
@@ -71,34 +83,140 @@ export function createCharacter(kind: CharacterKind): CharacterRig {
 
 /** Props the level and items use. Each returns a group with its origin on the floor, centred. */
 export type PropKind =
-  | 'crate' | 'crate-stack' | 'barrel' | 'pallet' | 'container'
-  | 'car' | 'van' | 'truck' | 'boat' | 'jetty-post' | 'bollard'
-  | 'lamp-post' | 'bench' | 'planter' | 'hedge' | 'tree' | 'fence' | 'gate'
-  | 'desk' | 'chair' | 'shelf' | 'server-rack' | 'filing-cabinet' | 'sofa' | 'bed' | 'cage' | 'table'
-  | 'door' | 'window' | 'railing' | 'stairs' | 'ladder' | 'drainpipe' | 'vent-grate' | 'balcony-rail'
-  | 'security-camera' | 'item-tranq-pistol' | 'item-pistol' | 'item-knife' | 'item-knuckles'
-  | 'item-binoculars' | 'item-noise-maker' | 'item-emp' | 'item-c4' | 'data-drive';
+  | 'crate'
+  | 'crate-stack'
+  | 'barrel'
+  | 'pallet'
+  | 'container'
+  | 'car'
+  | 'van'
+  | 'truck'
+  | 'boat'
+  | 'jetty-post'
+  | 'bollard'
+  | 'lamp-post'
+  | 'bench'
+  | 'planter'
+  | 'hedge'
+  | 'tree'
+  | 'fence'
+  | 'gate'
+  | 'desk'
+  | 'chair'
+  | 'shelf'
+  | 'server-rack'
+  | 'filing-cabinet'
+  | 'sofa'
+  | 'bed'
+  | 'cage'
+  | 'table'
+  | 'door'
+  | 'window'
+  | 'railing'
+  | 'stairs'
+  | 'ladder'
+  | 'drainpipe'
+  | 'vent-grate'
+  | 'balcony-rail'
+  | 'security-camera'
+  | 'item-tranq-pistol'
+  | 'item-pistol'
+  | 'item-knife'
+  | 'item-knuckles'
+  | 'item-binoculars'
+  | 'item-noise-maker'
+  | 'item-emp'
+  | 'item-c4'
+  | 'data-drive';
 
-export function createProp(kind: PropKind, opts: { width?: number; depth?: number; height?: number; variant?: number } = {}): THREE.Group {
+export function createProp(
+  kind: PropKind,
+  opts: { width?: number; depth?: number; height?: number; variant?: number } = {},
+): THREE.Group {
   return buildProp(kind, opts);
 }
 
 /** Added: lists for tools and tests. Does not change the original signatures. */
 export const CHARACTER_KINDS: readonly CharacterKind[] = ['operative', 'guard', 'guard-heavy', 'colonel', 'prisoner'];
 export const PROP_KINDS: readonly PropKind[] = [
-  'crate', 'crate-stack', 'barrel', 'pallet', 'container',
-  'car', 'van', 'truck', 'boat', 'jetty-post', 'bollard',
-  'lamp-post', 'bench', 'planter', 'hedge', 'tree', 'fence', 'gate',
-  'desk', 'chair', 'shelf', 'server-rack', 'filing-cabinet', 'sofa', 'bed', 'cage', 'table',
-  'door', 'window', 'railing', 'stairs', 'ladder', 'drainpipe', 'vent-grate', 'balcony-rail',
-  'security-camera', 'item-tranq-pistol', 'item-pistol', 'item-knife', 'item-knuckles',
-  'item-binoculars', 'item-noise-maker', 'item-emp', 'item-c4', 'data-drive',
+  'crate',
+  'crate-stack',
+  'barrel',
+  'pallet',
+  'container',
+  'car',
+  'van',
+  'truck',
+  'boat',
+  'jetty-post',
+  'bollard',
+  'lamp-post',
+  'bench',
+  'planter',
+  'hedge',
+  'tree',
+  'fence',
+  'gate',
+  'desk',
+  'chair',
+  'shelf',
+  'server-rack',
+  'filing-cabinet',
+  'sofa',
+  'bed',
+  'cage',
+  'table',
+  'door',
+  'window',
+  'railing',
+  'stairs',
+  'ladder',
+  'drainpipe',
+  'vent-grate',
+  'balcony-rail',
+  'security-camera',
+  'item-tranq-pistol',
+  'item-pistol',
+  'item-knife',
+  'item-knuckles',
+  'item-binoculars',
+  'item-noise-maker',
+  'item-emp',
+  'item-c4',
+  'data-drive',
 ];
 export const POSE_NAMES: readonly PoseName[] = [
-  'idle', 'walk', 'run', 'crouch-idle', 'crouch-walk', 'prone-idle', 'prone-crawl',
-  'climb', 'aim-pistol', 'aim-binoculars', 'use-phone', 'takedown', 'throw', 'place',
-  'hold-hand', 'hide', 'stagger', 'down-unconscious', 'down-dead',
+  'idle',
+  'walk',
+  'run',
+  'crouch-idle',
+  'crouch-walk',
+  'prone-idle',
+  'prone-crawl',
+  'climb',
+  'aim-pistol',
+  'aim-binoculars',
+  'use-phone',
+  'takedown',
+  'throw',
+  'place',
+  'hold-hand',
+  'hide',
+  'stagger',
+  'down-unconscious',
+  'down-dead',
 ];
 export const HELD_ITEMS: readonly HeldItem[] = [
-  'none', 'tranq-pistol', 'pistol', 'knife', 'knuckles', 'binoculars', 'noise-maker', 'emp', 'c4', 'phone', 'flashlight',
+  'smoke',
+  'none',
+  'tranq-pistol',
+  'pistol',
+  'knife',
+  'knuckles',
+  'binoculars',
+  'noise-maker',
+  'emp',
+  'c4',
+  'phone',
+  'flashlight',
 ];
