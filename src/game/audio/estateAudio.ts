@@ -207,14 +207,15 @@ export class EstateAudio {
     this.alert = sim.alertLevel;
 
     if (!this.loops.size) return;
+    const dungeon = floorOf(p.position) < 0;
     const environment = this.environment(p.position);
     const phase = sim.guards.threat.phase;
-    const mix = [environment, status, phase, p.uplink].join('/');
+    const mix = [environment, status, phase, p.uplink, dungeon].join('/');
     if (mix === this.previousMix) return;
     this.previousMix = mix;
     const active = status === 'active';
     const level = phase === 'clear' ? 0 : phase === 'caution' ? 1 : 2;
-    const duck = p.uplink ? 0.58 : 1;
+    const duck = dungeon ? 0.28 : p.uplink ? 0.58 : 1;
     const now = this.player.context.currentTime;
     for (const name of environments) {
       const gain =
@@ -225,7 +226,7 @@ export class EstateAudio {
             : 0;
       this.loops.get(name)?.gain.setTargetAtTime(gain, now, 0.45);
     }
-    const layers = active ? [0.11, level >= 1 ? 0.24 : 0, level >= 2 ? 0.31 : 0] : [0, 0, 0];
+    const layers = active && !dungeon ? [0.11, level >= 1 ? 0.24 : 0, level >= 2 ? 0.31 : 0] : [0, 0, 0];
     score.forEach((name, index) => {
       this.loops.get(name)?.gain.setTargetAtTime(layers[index] * duck, now, level >= 2 ? 0.26 : 0.8);
     });

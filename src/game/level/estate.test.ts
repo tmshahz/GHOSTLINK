@@ -21,12 +21,16 @@ it('uses walkable guard loops, clear mounting points, and a camera in every room
   }
   for (const d of [...estate.devices, ...estate.items]) {
     if ('type' in d && d.type === 'door') continue;
-    expect(w.isWalkable(d.position), d.id).toBe(true);
+    expect(w.isWalkable(d.position), d.id + ' ' + JSON.stringify(d.position)).toBe(true);
   }
   for (const b of estate.buildings!)
     for (const f of b.floors) {
       expect(f.tiles.length).toBe(b.h);
       expect(f.tiles.every((row) => row.length === b.w)).toBe(true);
+      if (f.index === -1) {
+        expect(sim.devices.cameras.some((c) => floorOf(c.def.position) < 0)).toBe(false);
+        continue;
+      }
       for (const r of f.rooms)
         expect(
           sim.devices.cameras.some((c) => w.roomAt(c.def.position)?.id === r.id),
@@ -166,4 +170,38 @@ it('toggles a floor fuse without blacking out the storey above', () => {
   const lights = s.devices.lights.filter((l) => l.def.networkZone === 'house');
   expect(s.requestDeviceAction(lights[0].def.id, 'toggle').accepted).toBe(true);
   for (const light of lights) expect(light.on).toBe(!!light.def.position.floor);
+});
+
+it('keeps every patrol and every possible search route out of the basement', () => {
+  const s = new Simulation(estate);
+  s.start();
+  for (const g of estate.guards) {
+    for (const point of [g.spawn, ...g.route]) expect(floorOf(point)).toBeGreaterThanOrEqual(0);
+    expect(path.find(s.world, g.spawn, estate.targets!.dungeon)).toBeNull();
+  }
+  s.player.position = at(175, 95, -1);
+  for (let i = 0; i < 1200; i++) s.step(1 / 60, { ...idle, sprint: true, move: { x: Math.sin(i / 40), z: 0 } });
+  expect(s.guards.guards.every((g) => floorOf(g.position) >= 0)).toBe(true);
+});
+
+it('can reach every objective, device, pickup and landing from extraction after opening doors', () => {
+  const s = new Simulation(estate);
+  for (const d of s.devices.doors) s.world.setDoorLocked(d.def.position, false);
+  const queue = [estate.extraction!],
+    seen = new Set<string>();
+  const key = (p: Point) => [floorOf(p), p.x, p.z].join('/');
+  for (const p of queue) {
+    if (seen.has(key(p)) || !s.world.isWalkable(p, true)) continue;
+    seen.add(key(p));
+    queue.push({ ...p, x: p.x - 1 }, { ...p, x: p.x + 1 }, { ...p, z: p.z - 1 }, { ...p, z: p.z + 1 });
+    for (const l of s.world.links) if (sameFloor(p, l.from) && distance(p, l.from) < 0.1) queue.push(l.to);
+  }
+  for (const p of [
+    ...estate.items.map((i) => i.position),
+    ...estate.devices.map((d) => d.position),
+    ...Object.values(estate.targets!),
+    ...s.world.links.flatMap((l) => [l.from, l.to]),
+  ])
+    expect(seen.has(key(p)), key(p)).toBe(true);
+  expect(new Set(estate.devices.map((d) => d.id)).size).toBe(estate.devices.length);
 });

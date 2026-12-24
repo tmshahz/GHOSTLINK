@@ -89,7 +89,7 @@ function visualLampColor(rt: LightRuntime): THREE.Color {
   if (rt.def.fixture === 'pole') {
     c.lerp(new THREE.Color(0xff9238), 0.55);
   } else if (rt.def.position.floor === -1) {
-    c.lerp(new THREE.Color(0x6ea8c4), 0.4);
+    c.setHex(0xff1508);
   } else {
     c.lerp(new THREE.Color(0xbce2ff), 0.25);
   }
@@ -97,6 +97,7 @@ function visualLampColor(rt: LightRuntime): THREE.Color {
 }
 
 export class DevicesView {
+  reduced = false;
   readonly group = new THREE.Group();
   private slots: LampSlot[] = [];
   private lampVisuals: LampVisual[] = [];
@@ -233,7 +234,7 @@ export class DevicesView {
       const { position: p, height } = c.def;
       const head = new THREE.Group();
       const body = createProp('security-camera', { width: 0.62, height: 2.55, depth: 0.34 });
-      body.position.set(-0.2,-2.22,0);
+      body.position.set(-0.2, -2.22, 0);
       const indicator = new THREE.Mesh(box, offMat);
       indicator.scale.set(0.08, 0.08, 0.14);
       indicator.position.set(0.045, 0, 0);
@@ -366,7 +367,7 @@ export class DevicesView {
         v.halo.visible = true;
         // Subtle power-on flicker right after switching back on
         let flick = 1;
-        if (v.rt.sinceToggle < 0.25) {
+        if (!this.reduced && v.rt.sinceToggle < 0.25) {
           flick = Math.sin(time * 70) > -0.2 ? 1 : 0.3;
         }
         v.cone.visible = dist < 46;
@@ -381,7 +382,13 @@ export class DevicesView {
     // 2. Rank active lamps so every lamp illuminating `focus` in Simulation.lightAt() is guaranteed a slot,
     // while strictly preventing light leaks through floors or interior walls!
     const focusIndoor = this.sim.world.isIndoor(focus);
-    const candidates: { rt: LightRuntime; priority: number; dist: number; litPlayer: boolean; allowUnshadowed: boolean }[] = [];
+    const candidates: {
+      rt: LightRuntime;
+      priority: number;
+      dist: number;
+      litPlayer: boolean;
+      allowUnshadowed: boolean;
+    }[] = [];
     for (const l of this.sim.devices.lights) {
       if (!l.on) continue;
       const same = sameFloor(focus, l.def.position);
@@ -464,7 +471,7 @@ export class DevicesView {
       // Find a shadowed slot that is free or fading out
       const slot =
         this.slots.find((s) => s.shadowed && !s.assigned && !s.pending) ??
-        this.slots.find((s) => s.shadowed && (!s.pending && (!s.assigned || !desiredShadow.has(s.assigned))));
+        this.slots.find((s) => s.shadowed && !s.pending && (!s.assigned || !desiredShadow.has(s.assigned)));
       if (slot) {
         // If this lamp was sitting in an unshadowed slot, release the unshadowed slot immediately
         const prev = this.slots.find((s) => !s.shadowed && (s.assigned === cand.rt || s.pending === cand.rt));
@@ -530,6 +537,11 @@ export class DevicesView {
       if (slot.assigned && slot.assigned.sinceToggle < 0.25) {
         flick = Math.sin(time * 70) > -0.2 ? 1 : 0.25;
       }
+      if (slot.assigned?.def.position.floor === -1 && !this.reduced) {
+        const wave = Math.sin(time * 1.9 + slot.assigned.def.position.x * 0.34);
+        if (wave > 0.83) flick = 0.15 + 0.3 * Math.abs(Math.sin(time * 13));
+      }
+      if (this.reduced) flick = 1;
       slot.light.intensity = slot.assigned ? slot.peakIntensity * slot.weight * flick : 0;
     }
   }

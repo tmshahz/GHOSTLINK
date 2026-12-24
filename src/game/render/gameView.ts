@@ -230,6 +230,7 @@ export class GameView {
       rCount > 0 ? this.reflLamps : [],
     );
     if (!feed) {
+      this.devices.reduced = this.reduced;
       this.devices.update(focus, dt, time);
       this.flashlights.update(focus, this.rig.camera.position, dt, time);
     } else {

@@ -51,7 +51,7 @@ it('indexes the two sides of a vent, balcony and stairs for sweeps', () => {
   expect(world.searchPoints).toEqual(expect.arrayContaining([at(10, 12), at(10, 14), at(18, 6, 1)]));
   expect(new Simulation(testMap).world.searchPoints).toContainEqual(at(17, 13, 1));
 });
-it('routes all 32 posts to the vault and reuses routes without mutating cached paths', () => {
+it('routes all posts to the vault and reuses routes without mutating cached paths', () => {
   const s = new Simulation(estate),
     paths = new Pathfinder(s.world.width, s.world.height);
   const run = () => {
@@ -65,5 +65,5 @@ it('routes all 32 posts to the vault and reuses routes without mutating cached p
   };
   const cold = run(),
     hot = run();
-  console.log('32 vault routes, ms (cold / cached)', cold.toFixed(2), hot.toFixed(2));
+  console.log('vault routes, ms (cold / cached)', cold.toFixed(2), hot.toFixed(2));
 });

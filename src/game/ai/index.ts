@@ -107,6 +107,7 @@ class Guard {
 
   investigate(ctx: SimContext, point: Point, strong: boolean, text?: string) {
     const g = this.state;
+    if (ctx.world.level.targets && floorOf(point) < 0) return;
     if (this.staggerUntil || g.mood === 'down' || g.mood === 'alert') return;
     if (
       this.def.type === 'commander' &&
@@ -332,6 +333,11 @@ class Guard {
     }
     this.seesPrisoner = !!escaped;
     const sight = perceive(eye, ctx);
+    if (ctx.world.level.targets && floorOf(ctx.player.position) < 0) {
+      this.visible = false;
+      g.suspicion = Math.max(0, g.suspicion - dt * vision.decay);
+      return;
+    }
     g.suspicion = Math.max(0, Math.min(1, g.suspicion + dt * (sight.visible ? sight.rate : -vision.decay)));
     if (g.suspicion >= 1 && g.mood !== 'alert') {
       ctx.stats.timesSpotted++;

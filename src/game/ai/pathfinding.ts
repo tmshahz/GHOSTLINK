@@ -19,7 +19,8 @@ export function clearPath(world: World, a: Point, b: Point) {
       const x2 = dx ? (x + 1 + r - a.x) / dx : Infinity;
       const z1 = dz ? (z - r - a.z) / dz : -Infinity;
       const z2 = dz ? (z + 1 + r - a.z) / dz : Infinity;
-      if (Math.max(0, Math.min(x1, x2), Math.min(z1, z2)) <= Math.min(1, Math.max(x1, x2), Math.max(z1, z2))) return false;
+      if (Math.max(0, Math.min(x1, x2), Math.min(z1, z2)) <= Math.min(1, Math.max(x1, x2), Math.max(z1, z2)))
+        return false;
     }
   }
   return true;
@@ -74,6 +75,8 @@ export class Pathfinder {
       this.links.clear();
       for (const { kind, from, to } of world.links) {
         if (kind !== 'stairs' && kind !== 'ladder') continue;
+        // The pump basement has no guard navigation, even as a shortcut.
+        if (world.level.targets && (floorOf(from) < 0 || floorOf(to) < 0)) continue;
         const a = this.key(from);
         this.links.set(a, [...(this.links.get(a) ?? []), this.key(to)]);
       }

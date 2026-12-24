@@ -322,7 +322,7 @@ export class Simulation {
             : ['watch', 'disable']
           : [];
       case 'door':
-        if (def.isExit) return [];
+        if (def.isExit || (def.id === 'warehouse-cage' && !(rt as DoorRuntime).locked)) return [];
         return (rt as DoorRuntime).locked ? ['unlock'] : ['lock'];
       default:
         return [];
@@ -833,6 +833,7 @@ export class Simulation {
     const link = this.nearbyLink();
     if (link) return link.kind === 'drain' && p.stance !== 'prone' ? 'Z · Go prone' : 'E · ' + link.kind;
     const door = this.nearbyDoor();
+    if (door?.def.id === 'warehouse-cage' && !door.locked) return null;
     if (door) return door.locked ? 'E · Open door' : 'E · Close door';
     return null;
   }
@@ -850,6 +851,8 @@ export class Simulation {
       p.travel = { link, start: this.time, duration: link.kind === 'climb' ? 1.2 : link.kind === 'drop' ? 0.45 : 0.85 };
       p.facing = bearing(link.from, link.to);
       p.velocity = { x: 0, z: 0 };
+    } else if (door?.def.id === 'warehouse-cage' && (!door.locked || !this.operation?.key)) {
+      if (door.locked) this.lastPickup = { time: this.time, text: 'Cage locked' };
     } else if (door && (door.locked || !this.occupied(door.def.position))) {
       door.locked = !door.locked;
       this.world.setDoorLocked(door.def.position, door.locked);

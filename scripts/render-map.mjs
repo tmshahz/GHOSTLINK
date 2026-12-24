@@ -5,7 +5,17 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { estate as level } from '../src/game/level/estate.ts';
+import { registerHooks } from 'node:module';
+// Node strips TypeScript but unlike Vite needs explicit local extensions.
+registerHooks({
+  resolve(specifier, context, next) {
+    return next(
+      context.parentURL?.endsWith('/level/estate.ts') && specifier.startsWith('./') ? specifier + '.ts' : specifier,
+      context,
+    );
+  },
+});
+const { estate: level } = await import('../src/game/level/estate.ts');
 
 const chrome = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const dir = resolve('docs/maps');
@@ -119,6 +129,7 @@ function sheet(building, floor) {
   for (const d of level.devices.filter((d) => inSheet(d.position))) {
     const u = x(d.position.x),
       v = y(d.position.z);
+    if(d.id==='warehouse-cage')text(u-10,v-7,'LOCK',13,'#ffb34c','end');
     if (d.type === 'light') circle(u, v, ground ? 4 : 6, '#ffdf8b');
     if (d.type !== 'camera') continue;
     circle(u, v, ground ? 5 : 7, '#ff756f');

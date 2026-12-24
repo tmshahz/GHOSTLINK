@@ -43,11 +43,11 @@ it('walks from spawn through the front door, climbs both stairs, copies and retu
   expect(s.snapshot().mission.stats).toBeUndefined();
   walk(s, false, [120, 48]);
   run(s, 1, { interact: true });
-  walk(s, false, [120, 46], [115, 46], [115, 44], [98, 44], [98, 22], [105, 22]);
+  walk(s, false, [120, 37]);
   traverse(s);
-  walk(s, false, [109, 20], [109, 26]);
+  walk(s, false, [120, 28]);
   traverse(s);
-  walk(s, false, [109, 21], [130, 21], [130, 24]);
+  walk(s, false, [120, 21], [130, 21], [130, 24]);
   run(s, 100, { held: true });
   run(s, 1);
   run(s, 50, { held: true });
@@ -55,11 +55,11 @@ it('walks from spawn through the front door, climbs both stairs, copies and retu
   run(s, 70, { held: true });
   expect(s.operation!.stolen).toBe(true);
   expect(s.mission.status).toBe('active');
-  walk(s, false, [130, 21], [109, 21], [109, 24]);
+  walk(s, false, [130, 21], [120, 21], [120, 24]);
   traverse(s);
-  walk(s, false, [109, 20], [105, 20]);
+  walk(s, false, [120, 33]);
   traverse(s);
-  walk(s, false, [98, 22], [98, 44], [115, 44], [115, 46], [120, 46], [120, 184]);
+  walk(s, false, [120, 184]);
   expect(s.snapshot().mission).toMatchObject({
     status: 'complete',
     stats: { kills: 0, knockouts: 0, alarms: 0, timesSpotted: 0, itemsUsed: 0 },
@@ -71,23 +71,32 @@ it('reaches the warehouse prisoner, releases and retakes her hand, rounds corner
     q = s.operation!.prisoner;
   walk(s, false, [120, 137], [50, 137], [50, 129]);
   run(s, 1, { interact: true });
-  walk(s, false, [50, 127], [45, 127], [45, 125], [32, 125], [32, 109], [39, 109]);
+  walk(s, false, [50, 123]);
   traverse(s);
-  walk(s, false, [39, 105], [64, 105], [64, 119], [60, 119]);
+  walk(s, false, [57, 119]);
+  expect(s.operation!.cage!.locked).toBe(true);
+  run(s, 1, { interact: true });
+  expect(s.operation!.cage!.locked).toBe(true);
+  expect(s.requestDeviceAction('warehouse-cage', 'unlock').accepted).toBe(false);
+  expect(s.completeHack('breach', 'warehouse', { outcome: 'clean', traceAdded: 0, durationMs: 4000 }).accepted).toBe(
+    true,
+  );
+  expect(s.requestDeviceAction('warehouse-cage', 'unlock').accepted).toBe(true);
+  walk(s, false, [60, 119]);
   run(s, 26, { held: true });
   expect(s.snapshot().player.activity).toBe('escorting');
-  walk(s, true, [64, 119]);
+  walk(s, true, [54, 119]);
   run(s, 1);
   const stopped = { ...q.position };
-  walk(s, false, [64, 117]);
+  walk(s, false, [54, 116]);
   expect(q.position).toEqual(stopped);
   expect(q.following).toBe(false);
-  walk(s, false, [64, 119]);
+  walk(s, false, [54, 119]);
   run(s, 24, { held: true });
-  walk(s, true, [64, 105], [39, 105], [39, 107]);
+  walk(s, true, [50, 119]);
   traverse(s, true);
   expect(floorOf(q.position)).toBe(0);
-  walk(s, true, [32, 109], [32, 125], [45, 125], [45, 127], [50, 127], [50, 137], [120, 137], [120, 184]);
+  walk(s, true, [50, 137], [120, 137], [120, 184]);
   expect(q.rescued).toBe(true);
   expect(s.snapshot().mission.objectives?.find((o) => o.id === 'rescue')?.done).toBe(true);
   expect(s.mission.status).toBe('active');
@@ -203,6 +212,21 @@ it('can extract by terrace with the full Estate roster and surveillance running'
   for (let i = 0; i < 380 && s.mission.status === 'active'; i++) run(s, 1, { move: { x: 0, z: 1 }, sprint: true });
   check();
   expect(s.mission.status).toBe('complete');
-  expect(s.snapshot().mission.stats).toMatchObject({ kills: 0, knockouts: 4, itemsUsed: 6 });
+  expect(s.snapshot().mission.stats).toMatchObject({ kills: 0, knockouts: 3, itemsUsed: 6 });
   expect(s.stats.timesSpotted).toBeGreaterThan(0);
 }, 15000);
+
+it('takes the colonel’s key only after he falls, opens the cage locally', () => {
+  const colonel = estate.guards.find((g) => g.type === 'commander')!;
+  const s = new Simulation({ ...estate, guards: [colonel] });
+  s.start();
+  s.player.position = at(55, 107, 1);
+  run(s, 1, { interact: true });
+  expect(s.operation!.key).toBe(false);
+  run(s, 1, { use: true, pitch: 0.05, aim: colonel.spawn });
+  run(s, 1, { interact: true });
+  expect(s.operation!.key).toBe(true);
+  s.player.position = at(57, 119, 1);
+  run(s, 1, { interact: true });
+  expect(s.operation!.cage!.locked).toBe(false);
+});

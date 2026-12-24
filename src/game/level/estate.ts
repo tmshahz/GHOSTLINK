@@ -1,4 +1,7 @@
-import type { BuildingSnapshot, FloorSnapshot, ItemKind } from '../../shared/events';
+import { house } from './house';
+import { warehouse } from './warehouse';
+import { pumps } from './pumps';
+import type { BuildingSnapshot, ItemKind } from '../../shared/events';
 import type { GuardDefinition, LevelDefinition, Link, Point } from './types';
 
 // This file is also imported directly by the Node map exporter. All plans use
@@ -199,193 +202,49 @@ for (const [x, z, a, name] of [
   [186, 151, north, 'Seawall, east gate'],
 ] as const)
   camera(name, at(x, z), a);
-patrol('Jetty west', [at(118, 165), at(106, 162)]);
-patrol('Jetty east', [at(123, 158), at(136, 158)]);
-patrol('Seawall', [at(104, 147), at(137, 147)]);
+patrol('Jetty west', [at(116, 161), at(101, 161)]);
+patrol('Jetty east', [at(129, 158), at(141, 158)]);
+patrol('Seawall', [at(100, 147), at(112, 147)]);
 patrol('Freight west', [at(44, 136), at(96, 136)]);
 patrol('Freight east', [at(143, 135), at(200, 135)]);
-patrol('Drive', [at(119, 128), at(119, 88)]);
+patrol('Drive', [at(112, 128), at(112, 122), at(103, 122), at(103, 129)]);
 patrol('West garden', [at(80, 112), at(80, 70)]);
 patrol('East garden', [at(158, 117), at(158, 74)]);
 patrol('Forecourt', [at(98, 64), at(141, 64)]);
-patrol('Motor pool', [at(117, 56), at(150, 56)], out, 'heavy');
+patrol('Motor pool', [at(137, 56), at(150, 56)], out, 'heavy');
 patrol('Rear watch', [at(95, 8), at(145, 8)]);
 patrol('Orchard', [at(79, 46), at(79, 13)]);
 
-function building(
-  id: string,
-  name: string,
-  x: number,
-  z: number,
-  w: number,
-  h: number,
-  rooms: Record<number, string[]>,
-) {
-  const main = id === 'house',
-    depot = id === 'warehouse',
-    pump = id === 'pumps';
-  const pos = (u: number, v: number, f = 0) => at(x + u, z + v, f);
-  const mid = w / 2,
-    half = h / 2,
-    pipe = main ? 37 : depot ? 29 : 27;
-  const floors: FloorSnapshot[] = [];
-  const plan = new Map<number, Plan>();
-  buildings.push({ id, name, x, z, w, h, floors });
-  const door = (grid: Plan, u: number, v: number, f: number, label: string, locked: boolean) => {
-    grid.put(u, v, 'D');
-    devices.push({
-      type: 'door',
-      id: id + '-' + f + '-' + label,
-      // Upper floors repeat labels (a terrace door per storey): say which one.
-      name: name + ' ' + label + (f > 0 ? ', level ' + (f + 1) : ''),
-      networkZone: id,
-      position: pos(u, v, f),
-      locked,
+// Plans are literal floor grids and world-space device records, in editor order.
+for (const plan of [house, warehouse, pumps]) {
+  buildings.push(plan.building);
+  links.push(...plan.links);
+  devices.push(...plan.devices);
+  for (const [name, floor, type, stops] of plan.patrols) {
+    const route = stops.map(([x, z, wait, look]) => ({ ...at(x, z, floor), wait, look }));
+    const spawn = route.shift()!;
+    guards.push({
+      name,
+      id: 'g' + (guards.length + 1),
+      spawn,
+      type,
+      route: [...route, spawn],
+      networkZone: plan.building.id,
+      loop: true,
+      equipment: plan.building.id === 'pumps' || type === 'heavy' ? ['flashlight'] : [],
     });
-  };
-  for (let f = pump ? -1 : 0; f <= (main ? 2 : 1); f++) {
-    const inset = Math.max(f * 4, 0),
-      right = w - 1 - inset,
-      bottom = h - 1 - inset;
-    const grid = new Plan(w, h, ' ');
-    plan.set(f, grid);
-    const edge = Math.max(0, inset - 4);
-    grid.put(edge, edge, '=', w - 2 * edge, h - 2 * edge);
-    grid.put(inset, inset, '.', w - 2 * inset, h - 2 * inset);
-    grid.rim(inset, inset, w - 2 * inset, h - 2 * inset, '#');
-    grid.put(mid, inset + 3, '#', 1, half - inset - 5);
-    grid.put(mid, half + 3, '#', 1, half - inset - 6);
-    grid.put(inset + 3, half, '#', mid - inset - 5);
-    grid.put(mid + 3, half, '#', mid - inset - 6);
-    const labels = rooms[f];
-    const floorName = f === -1 ? 'Basement' : f === 0 ? 'Ground' : 'Level ' + (f + 1);
-    const floor: FloorSnapshot = { index: f, name: floorName, tiles: [], rooms: [] };
-    floors.push(floor);
-    for (let i = 0; i < 4; i++) {
-      const left = i % 2 === 0,
-        top = i < 2;
-      const u = left ? (f === -1 ? 6 : inset + 2) : right - 2,
-        v = top ? inset + 2 : bottom - 2;
-      const cx = left ? Math.floor((inset + mid) / 2) : Math.floor((right + mid) / 2);
-      const cz = top ? Math.floor((inset + half) / 2) : Math.floor((bottom + half) / 2);
-      floor.rooms.push({
-        id: id + '-' + f + '-' + i,
-        name: labels[i],
-        x: x + (left ? inset + 1 : mid + 1),
-        z: z + (top ? inset + 1 : half + 1),
-        w: mid - inset - (left ? 1 : 2),
-        h: half - inset - (top ? 1 : 2),
-      });
-      camera(labels[i], pos(u, v, f), Math.atan2(cz - v, cx - u), id);
-      lamp(labels[i] + (i === 0 ? ' · floor fuse' : ''), pos(cx, cz, f), id, i === 0);
-      // Keep the full stair run clear beneath the upper landing.
-      const byStairs = i === 0 && ((main && f === 1) || (depot && f === 0));
-      grid.put(byStairs ? cx + 1 : cx - 1, cz + 1, depot && f === 0 ? 'C' : pump ? 'S' : 'k', 3);
-    }
-    if (main) {
-      camera(floorName + ' cross', pos(mid, half - 1, f), south, id);
-      camera(floorName + ' west', pos(inset + 2, half + 1, f), east, id);
-    }
-    if (f === 0) {
-      door(grid, mid, bottom, f, 'front', true);
-      door(grid, right, h - 10, f, 'loading', false);
-      door(grid, Math.floor(w / 4), 0, f, 'rear', true);
-      grid.put(0, 11, 'W');
-      links.push({ kind: 'window', from: pos(-1, 11), to: pos(1, 11) });
-      if (!pump) grid.put(5, h - 3, 'v', 1, 3);
-    }
-    if (f > 0) {
-      door(grid, mid, bottom, f, 'terrace', false);
-      grid.put(inset, half, '_');
-      grid.put(right, half, '_');
-      links.push({ kind: 'climb', from: pos(pipe, h - edge, f - 1), to: pos(pipe, bottom + 3, f) });
-    }
-    if (pump && f === -1) {
-      grid.put(2, 7, '#', 3, 32);
-      grid.put(3, 8, 'v', 1, 31);
-      grid.put(3, 8, 'v', 4);
-      links.push({ kind: 'drain', from: pos(3, h), to: pos(3, h - 2, -1) });
-      for (const u of [24, 31]) grid.put(u, 6, 'G', 2, 3);
-      grid.put(28, 9, '_');
-    }
-    if (main && f === 2) {
-      grid.put(30, 10, 'R', 1, 5);
-      grid.put(37, 13, 'R', 1, 4);
-    }
-    const a = pump && f === -1 ? 6 : inset + 4,
-      b = right - 4;
-    const upper = half - 3,
-      lower = half + 3;
-    patrol(
-      labels[0] + ' detail',
-      [pos(a, upper, f), pos(mid - 2, upper, f), pos(mid - 2, inset + 2, f)],
-      id,
-      main && f > 0 ? 'heavy' : 'standard',
-    );
-    patrol(labels[3] + ' detail', [pos(b, lower, f), pos(mid + 2, lower, f), pos(mid + 2, bottom - 2, f)], id);
-    if (main)
-      patrol(
-        labels[1] + ' detail',
-        [pos(mid + 3, inset + 2, f), pos(right - 3, inset + 2, f), pos(right - 3, half - 2, f)],
-        id,
-        f === 2 ? 'heavy' : 'standard',
-      );
-    if (depot && f === 1) patrol('Colonel', [pos(24, 7, f), pos(32, 7, f), pos(32, 12, f)], id, 'commander');
   }
-  for (const f of floors) {
-    const next = plan.get(f.index + 1);
-    if (!next) continue;
-    const i = Math.max(0, f.index + 1) * 4;
-    const left = i + 5,
-      top = i + 4;
-    const u = w - i - 5,
-      v = h - i - 5;
-    links.push(
-      { kind: 'stairs', from: pos(left, top + 2, f.index), to: pos(left, top, f.index + 1) },
-      { kind: 'ladder', from: pos(u, v, f.index), to: pos(u, v, f.index + 1) },
-    );
-    next.put(left, top, '^');
-    next.put(u, v, '^');
-  }
-  for (const floor of floors) floor.tiles = plan.get(floor.index)!.rows();
-  for (const [u, v, a, label] of [
-    [mid - 3, h + 1, south, 'front door'],
-    [w + 1, h - 12, east, 'loading door'],
-    [mid - 4, -2, north, 'rear wall'],
-    [-2, 9, west, 'west window'],
-    [pipe + 2, h + 1, west, 'drainpipe'],
-  ] as const)
-    camera(name + ' · ' + label, pos(u, v), a);
-  if (main)
-    for (const [u, v, a, label] of [
-      [-2, h - 6, south, 'southwest corner'],
-      [w + 1, 6, north, 'northeast corner'],
-      [mid + 4, -2, west, 'rear garden'],
-    ] as const)
-      camera(name + ' · ' + label, pos(u, v), a);
 }
-building('house', 'Main house', 96, 12, 48, 36, {
-  0: ['Reception stair', 'Security', 'Dining hall', 'Motor court'],
-  1: ['Landing', 'Library', 'Portrait gallery', 'Guest suite'],
-  2: ['Records', 'Data vault', 'Private study', 'Relay room'],
-});
-building('warehouse', 'Warehouse', 30, 99, 40, 30, {
-  0: ['Dispatch', 'Secure stores', 'Packing', 'Loading bay'],
-  1: ['Watch room', 'Colonel’s office', 'Accounts', 'Holding room'],
-});
-building('pumps', 'Pump house', 170, 89, 38, 40, {
-  [-1]: ['Sump', 'Dungeon', 'Drain service', 'Boiler room'],
-  0: ['Turbines', 'Breakers', 'Workshop', 'Pumps'],
-  1: ['Roof access', 'Radio', 'Maintenance', 'Staff room'],
-});
 
+lamp('Jetty lantern · west', at(116,179));
+lamp('Jetty lantern · east', at(124,169));
 stash('tranq-darts', 119, 173, 5);
 stash('medkit', 118, 177);
 stash('medkit', 50, 130);
 stash('medkit', 189, 130);
 stash('medkit', 120, 49);
 stash('medkit', 120, 84);
-stash('medkit', 133, 41, 1);
+stash('medkit', 133, 41, 1, 1);
 stash('knuckles', 122, 170);
 stash('noise-maker', 43, 105, 2);
 stash('noise-maker', 95, 137, 2);

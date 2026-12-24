@@ -88,6 +88,11 @@ export class LevelMesh {
   private props = new THREE.Group();
   private cages = new THREE.Group();
   private buildingCages = false;
+  private drips = new THREE.InstancedMesh(
+    cube,
+    new THREE.MeshBasicMaterial({ color: 0xc59c94, transparent: true, opacity: 0.38 }),
+    28,
+  );
   private drive?: THREE.Group;
   private lib: SurfaceLibrary;
 
@@ -95,6 +100,8 @@ export class LevelMesh {
     this.lib = createSurfaceLibrary();
     this.group.add(this.basement, this.props);
     this.basement.add(this.cages);
+    this.drips.frustumCulled = false;
+    this.basement.add(this.drips);
     for (const floor of world.floors) {
       const y = floor * STOREY;
       for (let z = 0; z < world.height; z++)
@@ -109,9 +116,29 @@ export class LevelMesh {
           while (w < 20 && world.tile(x + w, z, floor) === tile && !'WCkR^'.includes(c)) w++;
           const cx = x + w / 2,
             cz = z + 0.5;
-          const isIndoor = !!world.interiorAt({ x: x + 0.5, z: cz, floor });
-          const base = surfaces[c] ?? (isIndoor ? surfaces['.'] : surfaces[',']);
-          const flSurf = floorSurfaceFor(c, isIndoor);
+          const site = world.interiorAt({ x: x + 0.5, z: cz, floor })?.id;
+          const isIndoor = !!site,
+            villa = site === 'house',
+            depot = site === 'warehouse',
+            pump = site === 'pumps';
+          const base =
+            isIndoor && c !== '='
+              ? villa
+                ? 0x998473
+                : depot
+                  ? 0x626f7b
+                  : floor < 0
+                    ? 0x373636
+                    : 0x385051
+              : (surfaces[c] ?? surfaces[',']);
+          const flSurf =
+            villa && c === '.' && floor > 0
+              ? 'wood'
+              : pump && c === '.'
+                ? floor < 0
+                  ? 'asphalt'
+                  : 'metal'
+                : floorSurfaceFor(c, isIndoor);
 
           if (c === '~' || c === 'J') this.box(cx, y - 0.34, cz, w, 0.12, 1, base, 'water', false);
           else if (c === 'b' || c === 'P') {
@@ -123,19 +150,124 @@ export class LevelMesh {
 
           if (c === ',' && x <= 120 && x + w > 120 && z % 5 < 3)
             this.box(120.5, y + 0.01, cz, 0.13, 0.02, 1, 0x8a7649, 'asphalt', false);
-          if (isIndoor && c !== '=' && world.tile(x, z, floor + 1).char === ' ') {
-            this.box(cx, y + STOREY - 0.06, cz, w, 0.12, 1, 0x3b444e, 'wall', true);
+          if (isIndoor && c !== '=') {
+            // Air inside an upper storey is a double-height room, not a slab.
+            for (let j = x; j < x + w; j++) {
+              if (world.tile(j, z, floor + 1).char !== ' ') continue;
+              if (floor === 0 && (villa || depot)) {
+                if (depot) this.box(j + 0.5, y + 2 * STOREY - 0.06, cz, 1, 0.12, 1, 0x38434e, 'metal', true);
+                for (const [dx, dz] of [
+                  [1, 0],
+                  [-1, 0],
+                  [0, 1],
+                  [0, -1],
+                ]) {
+                  if (!world.tile(j + dx, z + dz, 1).walkable) continue;
+                  const a = j + 0.5 + dx * 0.47,
+                    b = cz + dz * 0.47;
+                  this.box(a, STOREY + 0.5, b, 0.045, 1, 0.045, 0x7e807b, 'metal', false);
+                  this.box(
+                    a,
+                    STOREY + 1,
+                    b,
+                    dx ? 0.055 : 1,
+                    0.06,
+                    dz ? 0.055 : 1,
+                    villa ? 0xaf8b59 : 0xdc9738,
+                    'metal',
+                    false,
+                  );
+                }
+              } else this.box(j + 0.5, y + STOREY - 0.06, cz, 1, 0.12, 1, 0x454749, 'wall', true);
+            }
           }
+          if (c === 'k') {
+            this.box(cx, y + 0.81, cz, w + 0.07, 0.08, 1.08, villa ? 0x8d5b37 : 0x506068, 'wood', false);
+            for (let i = 0; i < 3; i++)
+              this.box(
+                cx - 0.17 + i * 0.09,
+                y + 0.86 + i * 0.004,
+                cz + i * 0.08,
+                0.29,
+                0.012,
+                0.21,
+                0xd6cbb9,
+                'indoor',
+                false,
+              );
+            if (villa && z >= 34 && !floor)
+              for (let j = 0; j < w; j += 2)
+                this.box(x + j + 0.5, y + 0.89, cz, 0.32, 0.04, 0.3, 0xbfb39e, 'indoor', false);
+          }
+          if (c === 'S') {
+            if (pump) {
+              for (let i = 0; i < w; i++) {
+                this.box(x + i + 0.5, y + 2.13, cz, 0.26, 0.42, 1.04, 0x68827b, 'metal', false);
+                this.box(x + i + 0.5, y + 2.15, cz, 0.33, 0.52, 0.11, 0xb85332, 'metal', false);
+              }
+            } else {
+              for (let j = 0; j < 5; j++) {
+                this.box(cx, y + 0.38 * j + 0.22, cz, w + 0.05, 0.055, 1.08, 0x866343, 'wood', false);
+                for (let i = 0; i < 6; i++)
+                  this.box(
+                    cx + 0.505,
+                    y + 0.38 * j + 0.4,
+                    z + 0.125 + i * 0.15,
+                    0.045,
+                    0.31,
+                    0.115,
+                    [0x886341, 0x3a4942, 0x593730][(i + j) % 3],
+                    'wood',
+                    false,
+                  );
+              }
+            }
+          }
+          if (pump && c === '.' && floor >= 0 && z % 5 === 0)
+            for (let i = 0; i < 2; i++)
+              this.box(cx, y + 2.85 - i * 0.18, cz, w, 0.125, 0.14, i ? 0x996641 : 0x598483, 'metal', false);
           if (c === 'G') {
-            this.buildingCages = true;
-            for (let i = 0; i < w * 5; i++) this.box(x + i / 5, y + 1.25, cz, 0.045, 2.5, 0.05, 0x4b4542, 'metal', true);
+            this.buildingCages = floor < 0;
+            const vertical =
+              (w === 1 && world.tile(x, z - 1, floor).char === 'G') ||
+              (w === 1 && world.tile(x, z + 1, floor).char === 'G');
+            for (let i = 0; i < w * 5; i++)
+              this.box(
+                vertical ? cx : x + i / 5,
+                y + 1.25,
+                vertical ? z + i / 5 : cz,
+                0.045,
+                2.5,
+                0.05,
+                floor < 0 ? 0x885039 : 0x85878b,
+                'metal',
+                true,
+              );
+            if (vertical) this.box(cx, y + 2.5, cz, 0.1, 0.1, 1, 0x666666, 'metal', false);
+
             this.box(cx, y + 2.5, cz, w, 0.1, 0.12, 0x4d4947, 'metal', true);
-            for (let i = 0; i < 12; i++)
-              this.box(cx + (i % 2) * 0.025, y + 2.4 - i * 0.09, cz + 0.2, 0.07, 0.105, 0.045, 0x827c6a, 'metal', false);
+            if (floor < 0)
+              for (let i = 0; i < 12; i++)
+                this.box(
+                  cx + (i % 2) * 0.025,
+                  y + 2.4 - i * 0.09,
+                  cz + 0.2,
+                  0.07,
+                  0.105,
+                  0.045,
+                  0x827c6a,
+                  'metal',
+                  false,
+                );
             this.buildingCages = false;
           } else if (c === 'J') {
             this.box(cx, y + 0.35, cz, 0.35, 1.5, 0.35, 0x5d4838, 'wood', false);
             this.box(cx, y + 1.06, cz, 0.32, 0.08, 0.32, 0xd1944c, 'lit', false);
+          } else if (c === 'T' && depot) {
+            const tint = x % 2 ? 0x773b23 : 0x395971;
+            this.box(cx, y + 1.2, cz, w, 2.4, 1, tint, 'metal', true);
+            for (let i = 0; i < 4; i++) this.box(cx, y + 1.2, z + i * 0.25, w + 0.09, 2.32, 0.075, tint, 'metal', true);
+            this.box(cx, y + 2.22, cz, w + 0.12, 0.07, 1, 0xb88339, 'metal', false);
           } else if (c === 'T') {
             this.box(cx, y + 1.12, cz, w, 2.24, 1, 0x303b46, 'metal', true);
             this.box(cx, y + 1.69, cz, w + 0.03, 0.54, 1.02, 0x0e1820, 'metal', true);
@@ -149,7 +281,25 @@ export class LevelMesh {
           } else if (tile.height) {
             const casts = tile.blocksSight || c === 'W';
             const surf = solidSurfaceFor(c);
-            this.box(cx, y + tile.height / 2, cz, w, tile.height, 1, solids[c] ?? 0x485258, surf, casts);
+            this.box(
+              cx,
+              y + tile.height / 2,
+              cz,
+              w,
+              tile.height,
+              1,
+              c === '#' && isIndoor
+                ? villa
+                  ? 0xc9b79c
+                  : depot
+                    ? 0x52657b
+                    : floor < 0
+                      ? 0x432e2a
+                      : 0x44605d
+                : (solids[c] ?? 0x485258),
+              surf,
+              casts,
+            );
             if (c === '#') {
               this.box(cx, y + 0.16, cz, w + 0.018, 0.31, 1.018, 0x2b3640, 'wall', true);
               this.box(cx, y + 2.8, cz, w + 0.025, 0.17, 1.025, 0x35424f, 'wall', true);
@@ -187,9 +337,9 @@ export class LevelMesh {
             x + (to.x - x) * t,
             y + t * STOREY - 0.14,
             z + (to.z - z) * t,
-            to.x === x ? 0.96 : 0.32,
+            to.x === x ? (world.interiorAt(from)?.id === 'house' ? 3.8 : 1.35) : 0.32,
             0.28,
-            to.z === z ? 0.96 : 0.32,
+            to.z === z ? 0.96 : Math.abs(to.z - z) / 12 + 0.05,
             i % 2 ? 0x566675 : 0x415263,
             'indoor',
             true,
@@ -223,12 +373,48 @@ export class LevelMesh {
           const edge = f.tiles.map((row) => row.includes('=')).lastIndexOf(true) + b.z + 0.96;
           for (let x = b.x; x < b.x + b.w; x++) {
             if (f.tiles[Math.floor(edge) - b.z][x - b.x] !== '=') continue;
-            if (world.links.some((l) => l.kind === 'drop' && l.from.floor === f.index && Math.abs(l.from.x - x - 0.5) < 2))
+            if (
+              world.links.some((l) => l.kind === 'drop' && l.from.floor === f.index && Math.abs(l.from.x - x - 0.5) < 2)
+            )
               continue;
             this.box(x + 0.5, y + 0.86, edge, 1, 0.07, 0.08, 0x5c6a78, 'metal', false);
             if (x % 2 === 0) this.box(x + 0.5, y + 0.44, edge, 0.065, 0.88, 0.065, 0x333f4a, 'metal', false);
           }
         }
+      }
+    }
+    for (const b of world.level.buildings ?? []) {
+      const sign = document.createElement('canvas');
+      sign.width = 512;
+      sign.height = 80;
+      const ctx = sign.getContext('2d')!;
+      ctx.fillStyle = '#17212b';
+      ctx.fillRect(0, 0, 512, 80);
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 48px monospace';
+      ctx.fillStyle = '#eed8b5';
+      ctx.fillText(b.name.toUpperCase(), 256, 57);
+      const texture = new THREE.CanvasTexture(sign);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      const label = new THREE.Mesh(new THREE.PlaneGeometry(3.5, 0.54), new THREE.MeshBasicMaterial({ map: texture }));
+      label.position.set(b.x + b.w / 2 + 3.25, 2.17, b.z + b.h + 0.04);
+      this.group.add(label);
+      if (b.id !== 'pumps') continue;
+      for (const [x, z] of [
+        [175, 112],
+        [182, 112],
+        [190, 114],
+        [196, 114],
+        [202, 114],
+      ]) {
+        const hub = new THREE.Mesh(
+          new THREE.TorusGeometry(0.33, 0.04, 6, 16),
+          new THREE.MeshStandardMaterial({ color: 0xb44229 }),
+        );
+        hub.position.set(x + 0.5, 1.36, z + 0.16);
+        this.group.add(hub);
+        this.box(x + 0.5, 1.36, z + 0.08, 0.67, 0.05, 0.2, 0xb74225, 'metal', false);
+        this.box(x + 0.5, 1.36, z + 0.08, 0.05, 0.67, 0.2, 0xb74225, 'metal', false);
       }
     }
     const targets = world.level.targets;
@@ -276,6 +462,19 @@ export class LevelMesh {
     this.cages.scale.y = destroyed ? 0.08 : 1;
     this.cages.position.y = destroyed ? -STOREY * 0.92 : 0;
     this.basement.visible = elevation(focus) < 0 || this.world.tileAt(focus).char === '^';
+    if (this.basement.visible) {
+      const matrix = new THREE.Matrix4();
+      for (let i = 0; i < this.drips.count; i++) {
+        const t = (time * 0.72 + i * 0.314) % 1;
+        this.drips.setMatrixAt(
+          i,
+          matrix
+            .makeScale(0.009, 0.018 + 0.09 * t, 0.009)
+            .setPosition(183 + ((i * 17) % 21), -0.2 - 3 * t * t, 97 + ((i * 7) % 19)),
+        );
+      }
+      this.drips.instanceMatrix.needsUpdate = true;
+    }
     this.lib.update(time, lamps, this.world.isIndoor(focus));
     for (const prop of this.props.children)
       prop.visible =

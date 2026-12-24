@@ -222,7 +222,13 @@ export class World {
       const mid = { x: (lo.x + hi.x) / 2, z: (lo.z + hi.z) / 2, floor: floorOf(hi) };
       const upper = this.tileAt(mid).char;
       const lower = { ...mid, floor: floorOf(lo) };
-      if (upper !== '^' && !(upper === ' ' && this.tileAt(hi).char === '=' && !this.isIndoor(lower))) return false;
+      const atrium =
+        upper === ' ' &&
+        floorOf(hi) === 1 &&
+        this.isIndoor(lower) &&
+        this.interiorAt(hi)?.id === this.interiorAt(lower)?.id;
+      if (!atrium && upper !== '^' && !(upper === ' ' && this.tileAt(hi).char === '=' && !this.isIndoor(lower)))
+        return false;
       return (
         !this.tileAt(lower).blocksSight && this.hasLineOfSight(lo, lower, opts) && this.hasLineOfSight(mid, hi, opts)
       );

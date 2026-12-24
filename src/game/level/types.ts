@@ -155,3 +155,11 @@ export interface LevelDefinition {
   /** Zones Ghostlink controls at mission start (the handler pre-compromised them). */
   startingZones: NetworkZoneId[];
 }
+
+export interface EstatePlan {
+  building: BuildingSnapshot;
+  devices: DeviceDefinition[];
+  links: Link[];
+  // Name, storey, role, then stops [column, row, wait in seconds, gaze in radians].
+  patrols: [string, number, GuardDefinition['type'], [number, number, number, number][]][];
+}

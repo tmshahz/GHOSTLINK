@@ -13,11 +13,27 @@ export class EstateMission {
   private trail: Point[] = [];
   private hold = 0;
   private copy = 0;
+  key = false;
+  seenCage = false;
+  get cage() {
+    return this.sim.devices.doors.find((d) => d.def.id === 'warehouse-cage');
+  }
+  private get colonel() {
+    const s = this.sim;
+    const g = s.guards.guards.find((g, i) => s.level.guards[i].type === 'commander' && g.mood === 'down');
+    return !this.key && g && this.close(g.position);
+  }
   stolen = false;
   discovered = false;
 
   constructor(private sim: Simulation) {
-    this.prisoner = { position: { ...this.targets.prisoner }, facing: 0, freed: false, following: false, rescued: false };
+    this.prisoner = {
+      position: { ...this.targets.prisoner },
+      facing: 0,
+      freed: false,
+      following: false,
+      rescued: false,
+    };
   }
   private get targets() {
     return this.sim.level.targets!;
@@ -28,7 +44,12 @@ export class EstateMission {
 
   objectives(): Objective[] {
     const all = [
-      { id: 'data', text: 'Steal the data in the main house vault on the top floor', optional: false, done: this.stolen },
+      {
+        id: 'data',
+        text: 'Steal the data in the main house vault on the top floor',
+        optional: false,
+        done: this.stolen,
+      },
       {
         id: 'extract',
         text: 'Return to the centre dock with the data',
@@ -37,7 +58,11 @@ export class EstateMission {
       },
       {
         id: 'rescue',
-        text: 'Escort the prisoner from the upper warehouse to the dock',
+        text: this.cage?.locked
+          ? this.seenCage || this.key
+            ? 'Open the cage with the colonel’s key or breach the warehouse'
+            : 'Find the prisoner upstairs in the warehouse'
+          : 'Bring the prisoner to the dock',
         optional: true,
         done: this.prisoner.rescued,
       },
@@ -64,10 +89,14 @@ export class EstateMission {
       if (s.nearbyDoor()?.locked) return 'Space · Open door';
       return null;
     }
-    if (!q.rescued && this.close(q.position)) return 'Hold E · Take her hand';
+    if (this.colonel) return 'E · Take cage key';
+    if (this.cage?.locked && this.close(this.cage.def.position))
+      return this.key ? 'E · Unlock cage' : 'Locked · Take the colonel’s key or breach warehouse';
+    if (!this.cage?.locked && !q.rescued && this.close(q.position)) return 'Hold E · Take her hand';
     if (!this.stolen && this.close(this.targets.data))
       return 'Hold E · Copy data ' + Math.floor((100 * this.copy) / COPY_SECONDS) + '%';
-    if (!s.items.dungeonDestroyed && this.close(this.targets.dungeon)) return 'C4 · Place at the supports, then get clear';
+    if (!s.items.dungeonDestroyed && this.close(this.targets.dungeon))
+      return 'C4 · Place at the supports, then get clear';
     return null;
   }
 
@@ -76,6 +105,11 @@ export class EstateMission {
     const s = this.sim,
       p = s.player,
       q = this.prisoner;
+    if (input.interact && !p.uplink && !p.travel && this.colonel) {
+      this.key = true;
+      s.lastPickup = { text: 'Cage key acquired', time: s.time };
+      return true;
+    }
     const held = !!(input.held ?? input.interact) && !p.uplink && !p.action;
     if (!held) {
       q.following = false;
@@ -85,7 +119,7 @@ export class EstateMission {
     }
     if (q.following) return false;
     if (p.travel) return false;
-    if (!q.rescued && this.close(q.position)) {
+    if (!this.cage?.locked && !q.rescued && this.close(q.position)) {
       this.hold += dt;
       if (this.hold >= 0.32) {
         q.following = q.freed = true;
@@ -130,7 +164,11 @@ export class EstateMission {
       }
       const step = Math.min(d, budget);
       q.facing = bearing(q.position, next);
-      const moved = s.world.moveCircle(q.position, { x: step * Math.cos(q.facing), z: step * Math.sin(q.facing) }, 0.24);
+      const moved = s.world.moveCircle(
+        q.position,
+        { x: step * Math.cos(q.facing), z: step * Math.sin(q.facing) },
+        0.24,
+      );
       if (distance(moved, q.position) < 0.00001) break;
       q.position = moved;
       budget -= step;
@@ -153,11 +191,14 @@ export class EstateMission {
       q = this.prisoner,
       target = this.targets.dungeon;
     if (s.mission.status !== 'active') return;
+    if (!this.seenCage && near(p.position, q.position, 12) && s.world.hasLineOfSight(p.position, q.position))
+      this.seenCage = true;
     if (
       !this.discovered &&
       (s.items.dungeonDestroyed ||
         (near(p.position, target, 12) &&
-          (distance(p.position, target) < 1.7 || Math.cos(bearing(p.position, target) - (input.yaw ?? p.facing)) > 0.45) &&
+          (distance(p.position, target) < 1.7 ||
+            Math.cos(bearing(p.position, target) - (input.yaw ?? p.facing)) > 0.45) &&
           s.world.hasLineOfSight(p.position, target)))
     ) {
       this.discovered = true;
