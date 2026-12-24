@@ -13,10 +13,15 @@ function itemMesh(kind: ItemKind): THREE.Object3D {
   const g = new THREE.Group();
   const dark = std(0x15191d, 0.4, 0.6);
   switch (kind) {
+    case 'smoke':
+      return createProp('item-noise-maker');
     case 'medkit': {
-      g.add(new THREE.Mesh(new THREE.BoxGeometry(.42,.31,.16),std(0xdad9c3)));
-      const cross=emissive(0x2ad697,1.6);
-      g.add(new THREE.Mesh(new THREE.BoxGeometry(.22,.065,.17),cross),new THREE.Mesh(new THREE.BoxGeometry(.065,.22,.17),cross));
+      g.add(new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.31, 0.16), std(0xdad9c3)));
+      const cross = emissive(0x2ad697, 1.6);
+      g.add(
+        new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.065, 0.17), cross),
+        new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.22, 0.17), cross),
+      );
       break;
     }
     case 'tranq-pistol': {
@@ -87,7 +92,18 @@ export class ItemsView {
       const m = itemMesh(p.def.kind);
       m.position.y = 0.45;
       m.traverse((o) => (o.castShadow = true));
-      holder.add(ring, m);
+      const glow = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: softBlobTexture(),
+          color: p.def.kind === 'medkit' ? 0x52ffa4 : 0x22d0da,
+          depthWrite: false,
+          transparent: true,
+          opacity: 0.33,
+          blending: THREE.AdditiveBlending,
+        }),
+      );
+      glow.scale.setScalar(0.95);
+      holder.add(ring, m, glow);
       this.group.add(holder);
       this.entries.push({ obj: holder, index });
     });
@@ -96,11 +112,15 @@ export class ItemsView {
   update(time: number) {
     for (const e of this.entries) {
       const taken = this.sim.pickups[e.index].taken;
+      const p = this.sim.player.position;
+      const d = Math.hypot(e.obj.position.x - p.x, e.obj.position.z - p.z);
       e.obj.visible = !taken;
       if (taken) continue;
+      const glow = e.obj.children[2] as THREE.Sprite;
+      glow.material.opacity = 0.23 * (1 - THREE.MathUtils.smoothstep(d, 18, 27));
       const m = e.obj.children[1];
-      m.position.y = 0.45 + Math.sin(time * 2 + e.index) * 0.05;
-      m.rotation.y = time * 0.9 + e.index;
+      glow.position.y = m.position.y = 0.92 + Math.sin(time * 2 + e.index) * 0.05;
+      m.rotation.y = time * 0.65 + e.index;
     }
   }
 }

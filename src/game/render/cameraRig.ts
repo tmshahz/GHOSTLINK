@@ -3,10 +3,11 @@ import { elevation, floorOf } from '../level/types';
 import type { Simulation } from '../sim/simulation';
 
 export class CameraRig {
-  readonly camera = new THREE.PerspectiveCamera(62, 1, 0.045, 220);
+  readonly camera = new THREE.PerspectiveCamera(62, 1, 0.045, 380);
   yaw = -Math.PI / 2;
   pitch = -0.13;
   private boom = 1;
+  private travelEye = 1.58;
   private anchor = new THREE.Vector3();
   private offset = new THREE.Vector3();
   private forward = new THREE.Vector3();
@@ -21,7 +22,8 @@ export class CameraRig {
           ? Math.min(1.12, eyeHeight)
           : Math.min(1.63, eyeHeight);
     this.anchor.copy(feet);
-    this.anchor.y += height;
+    this.travelEye += (height - this.travelEye) * (1 - Math.exp(-dt * 10));
+    this.anchor.y += p.travel ? this.travelEye : height;
     const cos = Math.cos(this.yaw),
       sin = Math.sin(this.yaw);
     this.forward.set(cos * Math.cos(this.pitch), Math.sin(this.pitch), sin * Math.cos(this.pitch));

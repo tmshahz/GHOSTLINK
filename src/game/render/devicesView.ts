@@ -242,30 +242,63 @@ export class DevicesView {
       head.add(body, indicator);
       this.group.add(head);
       this.updates.push((focus) => {
-        head.visible = distance(p, focus) < 48;
+        head.visible = distance(p, focus) < 180;
         head.rotation.y = -c.facing;
         indicator.visible = c.mode === 'online';
         head.rotation.z = indicator.visible ? -0.22 : -1.25;
       });
     }
 
+    const latch = std(0xbda17c, 0.35, 0.63);
     for (const door of sim.devices.doors) {
       const p = door.def.position;
       const frame = new THREE.Group();
-      const panel = new THREE.Mesh(box, doorSlab);
+      const panel = new THREE.Group();
+      const cage = door.def.id === 'warehouse-cage';
+      function piece(
+        parent: THREE.Group,
+        material: THREE.Material,
+        x: number,
+        y: number,
+        z: number,
+        w: number,
+        h: number,
+        d: number,
+      ) {
+        const part = new THREE.Mesh(box, material);
+        part.position.set(x, y, z);
+        part.scale.set(w, h, d);
+        part.castShadow = part.receiveShadow = true;
+        parent.add(part);
+      }
+      if (cage) {
+        for (let i = -2; i <= 2; i++) piece(panel, poleMat, i * 0.2, 1.25, 0, 0.046, 2.5, 0.055);
+        for (const y of [0.1, 1, 2.4]) piece(panel, poleMat, 0, y, 0, 1, 0.06, 0.08);
+      } else {
+        piece(panel, doorSlab, 0, 1.4, 0, 0.99, 2.8, 0.16);
+        for (const sign of [-1, 1]) {
+          piece(panel, housingMat, 0, 1.5, sign * 0.09, 0.78, 2.35, 0.045);
+          piece(panel, latch, 0.32, 1.13, sign * 0.15, 0.05, 0.36, 0.14);
+        }
+      }
+      for (const sign of [-1, 1]) piece(frame, poleMat, sign * 0.48, 1.47, 0, 0.075, 2.94, 0.32);
+      piece(frame, doorSlab, 0, 2.98, 0, 1, 0.42, 0.38);
       const signal = new THREE.Mesh(box, onMat);
       frame.position.set(p.x, elevation(p), p.z);
-      if (sim.world.tileAt({ ...p, z: p.z - 1 }).char === '#') frame.rotation.y = Math.PI / 2;
-      panel.scale.set(1, 3.05, 0.26);
-      panel.position.y = 1.525;
-      panel.castShadow = true;
-      panel.receiveShadow = true;
+      if (cage || sim.world.tileAt({ ...p, z: p.z - 1 }).char === '#') frame.rotation.y = Math.PI / 2;
+      let open = door.locked ? 0 : 1,
+        lastTime = sim.time;
       signal.scale.set(0.86, 0.07, 0.34);
       signal.position.y = 2.84;
       frame.add(panel, signal);
       this.group.add(frame);
       this.updates.push(() => {
-        panel.visible = door.locked;
+        const step = Math.max(0, sim.time - lastTime) * 3;
+        lastTime = sim.time;
+        open =
+          sim.time === 0 ? (door.locked ? 0 : 1) : THREE.MathUtils.clamp(open + (door.locked ? -step : step), 0, 1);
+        panel.position.x = THREE.MathUtils.smoothstep(open, 0, 1) * 1.05;
+        panel.visible = cage || open < 1;
         signal.material = door.locked ? offMat : onMat;
       });
     }
@@ -353,7 +386,7 @@ export class DevicesView {
     for (const v of this.lampVisuals) {
       const p = v.rt.def.position;
       const dist = distance(p, focus);
-      const visible = dist < 68;
+      const visible = dist < 195 || v.rt.def.fixture === 'pole';
       v.group.visible = visible;
       if (!visible) continue;
 

@@ -848,8 +848,12 @@ export class Simulation {
     else if (link) {
       if (escort && link.kind !== 'stairs') return;
       if ((link.kind === 'drain' || !this.world.isWalkable(link.to)) && p.stance !== 'prone') return;
-      p.travel = { link, start: this.time, duration: link.kind === 'climb' ? 1.2 : link.kind === 'drop' ? 0.45 : 0.85 };
-      p.facing = bearing(link.from, link.to);
+      p.travel = {
+        link,
+        start: this.time,
+        duration: link.kind === 'stairs' ? 0.98 : link.kind === 'window' ? 1.04 : 1.26,
+      };
+      p.facing = link.kind === 'drop' ? bearing(link.to, link.from) : bearing(link.from, link.to);
       p.velocity = { x: 0, z: 0 };
     } else if (door?.def.id === 'warehouse-cage' && (!door.locked || !this.operation?.key)) {
       if (door.locked) this.lastPickup = { time: this.time, text: 'Cage locked' };

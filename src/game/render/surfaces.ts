@@ -641,6 +641,8 @@ function makeWorldMaterial(opts: WorldSurfaceOpts, shared: SharedUniforms): THRE
           : /* glsl */ `
           if (uWet > 0.01 && triN.y > 0.65) {
             float reflAmt = mix(0.2 * uWet, 0.88 * uWet, puddleMask);
+            if (vTriWorldPos.z>157.0 && vTriWorldPos.y>-.2)
+              reflAmt *= 2.8 + 1.6 * sin(vTriWorldPos.z*52.0 + puddleMask*8.0);
             vec3 wV = normalize(cameraPosition - vTriWorldPos);
             float pFres = pow(1.0 - max(dot(worldN, wV), 0.02), 3.5);
             // Faint cold night-sky glint in puddles so wet dock & asphalt read even in shadow
@@ -686,10 +688,10 @@ export function createSurfaceLibrary(): SurfaceLibrary {
       {
         textures: boardwalkTex,
         uvScale: 0.42,
-        roughness: 0.74,
-        metalness: 0.04,
-        normalScale: 0.85,
-        wetness: 0.82,
+        roughness: 0.51,
+        metalness: 0.06,
+        normalScale: 0.67,
+        wetness: 1.0,
         cacheKey: 'boardwalk',
       },
       shared,

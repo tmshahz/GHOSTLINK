@@ -38,6 +38,34 @@ export class EstateAudio {
   private readonly doors = new Map<string, boolean>();
   private readonly cameras = new Map<string, string>();
   private previousEffect = 0;
+  private thunderAt = 14;
+  private rumble?: AudioBuffer;
+
+  // Filter a noise transient twice for a distant, rolling report.
+  private thunder() {
+    if (!this.player) return;
+    const c = this.player.context;
+    if (!this.rumble) {
+      const buffer = c.createBuffer(1, Math.floor(c.sampleRate * 4), c.sampleRate);
+      const data = buffer.getChannelData(0);
+      let seed = 184,
+        low = 0,
+        bass = 0;
+      for (let i = 0; i < data.length; i++) {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        low += (seed / 2147483648 - 1 - low) * 0.04;
+        bass += (low - bass) * 0.022;
+        const t = i / c.sampleRate;
+        data[i] = bass * Math.min(1, t * 9) * Math.exp(-t * 1.1) * (2 + 0.9 * Math.cos(9 * t));
+      }
+      this.rumble = buffer;
+    }
+    const source = c.createBufferSource();
+    source.buffer = this.rumble;
+    source.connect(this.player.master);
+    source.start();
+    source.onended = () => source.disconnect();
+  }
   private previousMix = '';
   private stepVariant = 0;
   private nextVoice = 0;
@@ -84,6 +112,7 @@ export class EstateAudio {
   volume = 0.8;
   private lastGain = -1;
   reset() {
+    this.thunderAt = 14;
     this.previousEffect = this.nextVoice = 0;
     this.motion.clear();
     this.previousMix = '';
@@ -177,6 +206,10 @@ export class EstateAudio {
     }
     const p = sim.player;
     const status = sim.mission.status;
+    if (sim.time >= this.thunderAt) {
+      if (floorOf(p.position) >= 0) this.thunder();
+      this.thunderAt += this.thunderAt % 37 === 14 ? 11 : 26;
+    }
     if (this.mission !== status && status === 'complete') this.play('extract', 0.72);
     if (this.mission !== status && status === 'failed') this.play('warning', 0.59);
     this.mission = status;

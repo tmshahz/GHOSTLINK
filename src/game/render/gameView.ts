@@ -6,6 +6,7 @@ import { FEED_PITCH } from '../stealth/cameras';
 import { distance } from '../stealth/perception';
 import { Atmosphere } from './atmosphere';
 import { CameraRig } from './cameraRig';
+import { headland, lightning } from './horizon';
 import { Signals } from './signals';
 import { Actor } from './characters';
 import { DevicesView } from './devicesView';
@@ -35,6 +36,7 @@ export class GameView {
   private post: PostProcess | null = null;
   private player = new Actor('operative');
   private guards: Actor[];
+  private silhouettes: THREE.InstancedMesh;
   private prisoner = new Actor('prisoner');
   private signals: Signals;
   private effects: ItemsWithEffects;
@@ -83,6 +85,7 @@ export class GameView {
     // Tiny, short-range cool silhouette fill tucked behind the operative so they never vanish in pitch dark
     this.rimLight = new THREE.PointLight(0x5a9ec4, 0.45, 2.2, 2.0);
     this.scene.add(this.hemi, this.moon, this.rimLight);
+    if (sim.level.id === 'estate') this.scene.add(headland());
 
     this.level = new LevelMesh(sim.world);
     this.devices = new DevicesView(sim, this.quality);
@@ -100,6 +103,13 @@ export class GameView {
       this.atmosphere.group,
       this.effects.group,
     );
+    this.silhouettes = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(),
+      new THREE.MeshStandardMaterial({ color: 0x242c38 }),
+      sim.guards.guards.length * 5,
+    );
+    this.silhouettes.frustumCulled = false;
+    this.scene.add(this.silhouettes);
     this.guards = sim.guards.guards.map((g, i) => {
       const type = sim.level.guards[i].type;
       const actor = new Actor(type === 'heavy' ? 'guard-heavy' : type === 'commander' ? 'colonel' : 'guard');
@@ -170,15 +180,14 @@ export class GameView {
     this.moon.intensity = THREE.MathUtils.lerp(0.42, 0.0, indoorAmount);
     (this.scene.background as THREE.Color).copy(BG_OUTDOOR).lerp(BG_INDOOR, indoorAmount);
     this.fog.color.copy(FOG_OUTDOOR).lerp(FOG_INDOOR, indoorAmount);
-    this.fog.density = THREE.MathUtils.lerp(0.0145, 0.02, indoorAmount);
+    this.fog.density = THREE.MathUtils.lerp(0.0118, 0.019, indoorAmount);
   }
 
   private prepare(focus: Point, dt: number, time: number, feed = false) {
     this.signals.update(feed);
     const q = this.sim.operation?.prisoner;
     const root = this.prisoner.rig.root;
-    root.visible =
-      !!q && !q.rescued && distance(q.position, focus) < 65 && this.sim.world.hasLineOfSight(focus, q.position);
+    root.visible = !!q && !q.rescued && distance(q.position, focus) < 165;
     if (q && root.visible) {
       root.position.set(q.position.x, elevation(q.position), q.position.z);
       root.rotation.y = -q.facing;
@@ -236,9 +245,27 @@ export class GameView {
     } else {
       this.flashlights.update(focus, this.lens.position, 0.05, time);
     }
+    let distant = 0;
+    const matrix = new THREE.Matrix4();
     this.sim.guards.guards.forEach((g, i) => {
       const actor = this.guards[i];
-      actor.rig.root.visible = distance(g.position, focus) < 78 && this.sim.world.hasLineOfSight(focus, g.position);
+      const range = distance(g.position, focus);
+      actor.rig.root.visible = range < 52;
+      if (range >= 52 && range < 185) {
+        const { x, z } = g.position;
+        const block = (w: number, h: number, d: number, y: number, side = 0) => {
+          matrix.makeScale(w, h, d).premultiply(new THREE.Matrix4().makeRotationY(-g.facing));
+          matrix.setPosition(x - side * Math.sin(g.facing), elevation(g.position) + y, z + side * Math.cos(g.facing));
+          this.silhouettes.setMatrixAt(distant++, matrix);
+        };
+        if (g.mood === 'down') block(1.6, 0.28, 0.48, 0.16);
+        else {
+          block(0.32, 0.75, g.heavy ? 0.65 : 0.51, 1.18);
+          block(0.24, 0.31, 0.23, 1.7);
+          for (const side of [-1, 1]) block(0.19, 0.82, 0.16, 0.41, 0.12 * side);
+          block(0.34, 0.08, 0.27, 1.84);
+        }
+      }
       if (actor.rig.root.visible) actor.guard(g, this.sim.time);
       const cone = this.cones[i];
       cone.visible = this.debug && !feed;
@@ -247,6 +274,8 @@ export class GameView {
         cone.rotation.y = -g.facing;
       }
     });
+    this.silhouettes.count = distant;
+    this.silhouettes.instanceMatrix.needsUpdate = true;
   }
 
   render(dt: number, time: number) {
@@ -254,6 +283,13 @@ export class GameView {
     const indoor = this.sim.world.isIndoor(p.position) ? 1 : 0;
     this.indoorBlend += (indoor - this.indoorBlend) * Math.min(1, dt * 6);
     this.applyEnvironment(this.indoorBlend);
+    const flash = this.reduced ? 0 : lightning(this.sim.time) * (1 - this.indoorBlend);
+    this.moon.intensity += flash * 6;
+    this.hemi.intensity += flash * 1.4;
+    (this.scene.background as THREE.Color)
+      .setHex(0x16273c)
+      .lerp(BG_INDOOR, this.indoorBlend)
+      .multiplyScalar(1 + flash * 8);
 
     this.prepare(p.position, dt, time);
     this.player.player(p, this.sim.time, this.sim.operation?.prisoner.following);

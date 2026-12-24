@@ -305,6 +305,20 @@ export class LevelMesh {
               this.box(cx, y + 2.8, cz, w + 0.025, 0.17, 1.025, 0x35424f, 'wall', true);
             }
             if (c === 'W') {
+              const alongX = world.tile(x - 1, z, floor).char === '#' || world.tile(x + 1, z, floor).char === 'W';
+              for (const sign of [-1, 1])
+                this.box(
+                  cx + (alongX ? 0.48 * sign : 0),
+                  y + 1.71,
+                  cz + (alongX ? 0 : 0.48 * sign),
+                  0.07,
+                  1.8,
+                  0.07,
+                  0x997652,
+                  'metal',
+                  false,
+                );
+              this.box(cx, y + 2.49, cz, alongX ? 1 : 0.08, 0.055, alongX ? 0.08 : 1, 0xffbd72, 'lit', false);
               this.box(cx, y + 0.84, cz, 1.04, 0.06, 1.04, 0x8f7348, 'wood', false);
               this.box(cx, y + 2.85, cz, 1, 0.7, 1, 0x3c4b59, 'wall', true);
             }
@@ -325,7 +339,17 @@ export class LevelMesh {
         }
     }
     for (const { from, to, kind } of world.level.links ?? []) {
-      if (kind === 'window' || kind === 'drop') continue;
+      if (kind === 'drop') continue;
+      if (kind === 'window') {
+        this.box(from.x + 0.98, elevation(from) + 0.9, from.z, 0.14, 0.04, 0.75, 0x22d0da, 'lit', false);
+        continue;
+      }
+      if (kind === 'drain') {
+        for (const i of [-1, 1]) this.box(from.x + i * 0.51, 0.42, from.z, 0.09, 0.84, 1.55, 0x4a5656, 'metal', false);
+        this.box(from.x, 0.87, from.z, 1.12, 0.13, 1.55, 0x445257, 'metal', false);
+        for (let i = 0; i < 9; i++)
+          this.box(from.x, 0.015, from.z - 0.63 + i * 0.15, 1, 0.04, 0.055, 0x647277, 'metal', false);
+      }
       const x = from.x,
         z = from.z,
         y = elevation(from);
@@ -351,9 +375,16 @@ export class LevelMesh {
           height: STOREY,
           depth: 0.14,
         });
-        prop.position.set(x, y, z);
+        const mount = kind === 'climb' ? z - 0.44 : z;
+        prop.position.set(x, y, mount);
+        if (kind === 'climb')
+          for (let i = 0; i < 4; i++) {
+            this.box(x, y + 0.35 + i * 0.83, mount, 0.18, 0.095, 0.18, 0x9e8760, 'metal', true);
+            this.box(x, y + 0.35 + i * 0.83, mount - 0.12, 0.08, 0.085, 0.3, 0x526570, 'metal', true);
+          }
         this.props.add(prop);
-        for (let i = 1; i < 9; i++) this.box(x, y + i * 0.35, z, 0.52, 0.055, 0.19, 0xaa7b3a, 'metal', false);
+        if (kind === 'ladder')
+          for (let i = 1; i < 9; i++) this.box(x, y + i * 0.35, z, 0.52, 0.055, 0.19, 0xaa7b3a, 'metal', false);
       }
     }
     for (const b of world.level.buildings ?? []) {
@@ -478,7 +509,7 @@ export class LevelMesh {
     this.lib.update(time, lamps, this.world.isIndoor(focus));
     for (const prop of this.props.children)
       prop.visible =
-        !(stolen && prop === this.drive) && Math.hypot(prop.position.x - focus.x, prop.position.z - focus.z) < 48;
+        !(stolen && prop === this.drive) && Math.hypot(prop.position.x - focus.x, prop.position.z - focus.z) < 180;
   }
 
   private box(

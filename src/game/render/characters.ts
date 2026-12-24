@@ -31,14 +31,54 @@ export class Actor {
     root.rotation.y = -p.facing;
     if (p.travel) {
       const {
-          link: { to, kind },
-          start,
-          duration,
-        } = p.travel,
-        t = THREE.MathUtils.smoothstep(time, start, start + duration);
-      root.position.lerp(new THREE.Vector3(to.x, elevation(to), to.z), t);
-      if (kind === 'window') root.position.y += Math.sin(t * Math.PI);
-      this.animate(kind === 'stairs' ? 'walk' : 'climb', time, 1);
+        link: { from, to, kind },
+        start,
+        duration,
+      } = p.travel;
+      const progress = THREE.MathUtils.clamp((time - start) / duration, 0, 1);
+      const stage = (a: number, b: number) => THREE.MathUtils.smoothstep(progress, a, b);
+      root.position.lerp(new THREE.Vector3(from.x, elevation(from), from.z), stage(0, 0.19));
+      const origin = root.position.clone();
+      const rise = elevation(to) - elevation(from);
+      let advance = stage(0.16, 0.92),
+        lift = rise * advance;
+      let pose: PoseName = 'walk';
+      if (kind === 'window') {
+        pose = progress < 0.2 ? 'walk' : progress < 0.76 ? 'climb' : 'crouch-idle';
+        advance = 0.19 * stage(0.12, 0.32) + 0.64 * stage(0.29, 0.7) + 0.17 * stage(0.68, 0.98);
+        lift = 0.95 * (stage(0.19, 0.42) - stage(0.62, 0.9));
+      } else if (kind === 'drain') {
+        pose = 'prone-crawl';
+        lift = rise * stage(0.25, 0.87);
+      } else if (kind === 'climb' || kind === 'ladder' || kind === 'drop') {
+        pose = progress < 0.15 ? 'walk' : progress < 0.86 ? 'climb' : 'crouch-idle';
+        const down = rise < 0;
+        const pull = down ? 1 - progress : progress;
+        const push = THREE.MathUtils.smoothstep(pull, 0.61, 0.94);
+        if (kind !== 'ladder') advance = down ? 1 - push : push;
+        lift = rise * stage(down ? 0.18 : 0.2, down ? 0.86 : 0.81) + 0.17 * Math.sin(push * Math.PI);
+      }
+      root.position.x = THREE.MathUtils.lerp(origin.x, to.x, advance);
+      root.position.z = THREE.MathUtils.lerp(origin.z, to.z, advance);
+      root.position.y = origin.y + lift;
+      this.animate(pose, time, 1);
+      const j = this.rig.joints;
+      if (pose === 'climb') {
+        const phase = (progress - 0.18) * Math.PI * 6;
+        for (const side of [-1, 1]) {
+          const arm = side < 0 ? j.armL : j.armR,
+            leg = side < 0 ? j.legL : j.legR;
+          const reach = side * Math.sin(phase);
+          if (kind === 'window') {
+            arm.rotation.z = 0.46 + 1.25 * stage(0.18, 0.4) - 1.32 * stage(0.42, 0.62);
+            leg.rotation.z = 1.52 + side * 0.33;
+          } else {
+            arm.rotation.z = 2.07 + 0.5 * reach;
+            arm.rotation.x = side * 0.26;
+            leg.rotation.z = 0.85 - 0.51 * reach;
+          }
+        }
+      }
       return;
     }
     if (escort) {
