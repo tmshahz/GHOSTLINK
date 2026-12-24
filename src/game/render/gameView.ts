@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { FrameTarget } from '../../shared/events';
-import { elevation, type Point } from '../level/types';
+import { elevation, sameFloor, type Point } from '../level/types';
 import type { Simulation } from '../sim/simulation';
 import { FEED_PITCH } from '../stealth/cameras';
 import { distance } from '../stealth/perception';
@@ -19,8 +19,27 @@ import { MAX_REFL_LAMPS, type ReflectionLamp } from './surfaces';
 
 const BG_OUTDOOR = new THREE.Color(0x04080f);
 const BG_INDOOR = new THREE.Color(0x020407);
-const FOG_OUTDOOR = new THREE.Color(0x050b13);
+const FOG_OUTDOOR = new THREE.Color(0x0e1a2a); // Near the sky, so far buildings fade into haze, not into black
 const FOG_INDOOR = new THREE.Color(0x020508);
+
+const NIGHT = { sky: new THREE.Color(0x3a628d), ground: new THREE.Color(0x141c26), level: 0.5 };
+const room = (sky: number, ground: number, level: number) => ({
+  sky: new THREE.Color(sky),
+  ground: new THREE.Color(ground),
+  level,
+});
+/** Lamplight bouncing off each building's own walls. Without it only the pool under a lamp exists. */
+const BOUNCE: Record<string, typeof NIGHT> = {
+  house: room(0xffd2a0, 0x6b4a30, 2.1),
+  warehouse: room(0xa8c4e6, 0x34414f, 2.3),
+  pumps: room(0x9adcc6, 0x2b4c43, 2.6),
+};
+const OTHER_ROOM = room(0xa9c4dc, 0x28323c, 1.5);
+/** The dungeon stays almost black, whatever its lamps do. */
+const DUNGEON = room(0x7a5048, 0x1a1111, 0.7);
+/** What is left of the bounce where every lamp is out: enough to walk by, clearly darker than a lit room. */
+const LIGHTS_OUT = 0.3;
+const BOUNCE_REACH = 13;
 
 export class GameView {
   readonly renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -50,6 +69,7 @@ export class GameView {
   private rimLight: THREE.PointLight;
   private fog: THREE.FogExp2;
   private indoorBlend = 0;
+  private bounce = 1;
   private reflLamps: ReflectionLamp[] = Array.from({ length: MAX_REFL_LAMPS }, () => ({
     x: 0,
     y: -100,
@@ -81,7 +101,8 @@ export class GameView {
     // Low nocturnal ambient: unlit areas read dark; contrast comes from pools of light.
     this.hemi = new THREE.HemisphereLight(0x3a628d, 0x0a1119, 0.32);
     this.moon = new THREE.DirectionalLight(0x5c8dc4, 0.42);
-    this.moon.position.set(-22, 24, -18);
+    // Low over the water, so the fronts you approach from the dock catch it.
+    this.moon.position.set(-20, 17, 24);
     // Tiny, short-range cool silhouette fill tucked behind the operative so they never vanish in pitch dark
     this.rimLight = new THREE.PointLight(0x5a9ec4, 0.45, 2.2, 2.0);
     this.scene.add(this.hemi, this.moon, this.rimLight);
@@ -174,10 +195,25 @@ export class GameView {
     this.post?.resize(innerWidth, innerHeight);
   }
 
-  private applyEnvironment(indoorAmount: number, basement = false) {
-    // Cool bounce keeps unlit cover readable without direct moonlight inside.
-    this.hemi.intensity = THREE.MathUtils.lerp(0.32, basement ? 0.085 : 0.56, indoorAmount);
-    this.moon.intensity = THREE.MathUtils.lerp(0.42, 0.0, indoorAmount);
+  /** How much lamplight reaches a spot indoors, 1 by a lit lamp down to LIGHTS_OUT with none near. */
+  private bounceAt(p: Point) {
+    const home = this.sim.world.interiorAt(p)?.id;
+    let near = 0;
+    for (const { on, def } of this.sim.devices.lights) {
+      if (!on || def.fixture === 'pole' || !sameFloor(def.position, p)) continue;
+      if (this.sim.world.interiorAt(def.position)?.id !== home) continue;
+      near = Math.max(near, 1 - distance(def.position, p) / BOUNCE_REACH);
+    }
+    return LIGHTS_OUT + (1 - LIGHTS_OUT) * Math.min(1, near * 1.8);
+  }
+
+  private applyEnvironment(indoorAmount: number, at: Point, bounce: number) {
+    const inside = elevation(at) < 0 ? DUNGEON : (BOUNCE[this.sim.world.interiorAt(at)?.id ?? ''] ?? OTHER_ROOM);
+    const level = inside === DUNGEON ? inside.level : inside.level * bounce;
+    this.hemi.color.copy(NIGHT.sky).lerp(inside.sky, indoorAmount);
+    this.hemi.groundColor.copy(NIGHT.ground).lerp(inside.ground, indoorAmount);
+    this.hemi.intensity = THREE.MathUtils.lerp(NIGHT.level, level, indoorAmount);
+    this.moon.intensity = THREE.MathUtils.lerp(1.15, 0.0, indoorAmount);
     (this.scene.background as THREE.Color).copy(BG_OUTDOOR).lerp(BG_INDOOR, indoorAmount);
     this.fog.color.copy(FOG_OUTDOOR).lerp(FOG_INDOOR, indoorAmount);
     this.fog.density = THREE.MathUtils.lerp(0.0118, 0.019, indoorAmount);
@@ -282,7 +318,8 @@ export class GameView {
     const p = this.sim.player;
     const indoor = this.sim.world.isIndoor(p.position) ? 1 : 0;
     this.indoorBlend += (indoor - this.indoorBlend) * Math.min(1, dt * 6);
-    this.applyEnvironment(this.indoorBlend, elevation(p.position) < 0);
+    if (indoor) this.bounce += (this.bounceAt(p.position) - this.bounce) * Math.min(1, dt * 5);
+    this.applyEnvironment(this.indoorBlend, p.position, this.bounce);
     const flash = this.reduced ? 0 : lightning(this.sim.time) * (1 - this.indoorBlend);
     this.moon.intensity += flash * 6;
     this.hemi.intensity += flash * 1.4;
@@ -348,16 +385,18 @@ export class GameView {
     c.far = def.range + 1;
     c.updateProjectionMatrix();
 
-    // Slightly lift ambient for low-light security-cam sensor readability without affecting desktop frame
+    // Security cameras see in the dark: lift the picture so a guard is easy to spot and tag on a phone.
+    const prevSky = this.hemi.color.clone();
+    const prevGround = this.hemi.groundColor.clone();
     const prevHemi = this.hemi.intensity;
     const prevMoon = this.moon.intensity;
     const prevRim = this.rimLight.intensity;
     const prevExp = this.renderer.toneMappingExposure;
     const camIndoor = this.sim.world.isIndoor(p) ? 1 : 0;
-    this.applyEnvironment(camIndoor);
-    this.hemi.intensity = Math.max(this.hemi.intensity, 0.36);
+    this.applyEnvironment(camIndoor, p, camIndoor ? this.bounceAt(p) : 1);
+    this.hemi.intensity = Math.max(this.hemi.intensity, 3.2);
     this.rimLight.intensity = 0;
-    this.renderer.toneMappingExposure = 1.25;
+    this.renderer.toneMappingExposure = camIndoor ? 1.8 : 2.3;
 
     this.prepare(p, 0, this.sim.time, true);
     const restoreFeedLights = this.devices.renderFeedLights(p);
@@ -370,13 +409,22 @@ export class GameView {
     r.setRenderTarget(null);
     r.setViewport(0, 0, width / ratio, height / ratio);
     r.render(this.scene, c);
-    this.buffer
-      .getContext('2d')!
-      .drawImage(r.domElement, 0, r.domElement.height - height, width, height, 0, 0, width, height);
+    const sensor = this.buffer.getContext('2d')!;
+    const copy = () =>
+      sensor.drawImage(r.domElement, 0, r.domElement.height - height, width, height, 0, 0, width, height);
+    copy();
+    if (!camIndoor) {
+      // Night-vision gain: add the picture to itself so unlit ground still shows who is walking on it.
+      sensor.globalCompositeOperation = 'lighter';
+      copy();
+      sensor.globalCompositeOperation = 'source-over';
+    }
     r.setViewport(viewport);
     restoreFeedLights();
 
     // Restore desktop lighting immediately before desktop render()
+    this.hemi.color.copy(prevSky);
+    this.hemi.groundColor.copy(prevGround);
     this.hemi.intensity = prevHemi;
     this.moon.intensity = prevMoon;
     this.rimLight.intensity = prevRim;

@@ -282,12 +282,14 @@ export class LevelMesh {
             // DevicesView owns each sliding door, even if it starts locked.
             const casts = tile.blocksSight || c === 'W';
             const surf = solidSurfaceFor(c);
+            // A full-height wall ends just inside the slab above, or its top flickers through that floor.
+            const tall = Math.min(tile.height, STOREY - 0.03);
             this.box(
               cx,
-              y + tile.height / 2,
+              y + tall / 2,
               cz,
               w,
-              tile.height,
+              tall,
               1,
               c === '#' && isIndoor
                 ? villa

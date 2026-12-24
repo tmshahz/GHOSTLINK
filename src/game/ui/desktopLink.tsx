@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { useEffect, useState } from 'react';
 import type { CompanionSnapshot, CompanionToGameEvent, GameToCompanionEvent, HackResult } from '../../shared/events';
 import { RelayClient } from '../../shared/relayClient';
-import { SignalWeave } from '../../phone/hacking/SignalWeave';
+import { Breach } from '../../phone/hacking/Breach';
 
 type Frame = Extract<GameToCompanionEvent, { type: 'CAMERA_FRAME' }>;
 type Hack = { kind: 'camera' | 'breach'; targetId: string; targetName: string; seed: number; hackId?: string };
@@ -48,7 +48,7 @@ function Link({ code, onHack }: { code: string; onHack: () => void }) {
   };
   if (hack)
     return (
-      <SignalWeave
+      <Breach
         key={hack.seed}
         seed={hack.seed}
         targetName={hack.targetName}
