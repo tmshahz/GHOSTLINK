@@ -61,19 +61,19 @@ It needs no instructions, works with one thumb, and a mistake costs time instead
 
 ## Checked
 - **Mock**, 375×812 and 390×844: every screen and action, older-game mode, pause, both end cards. Also 375×667 and 360×640. No button under 44 px, nothing cut off.
-- **Real game**, paired on 5182 in headless Chrome: feed, tag, light, breach, remote disable and its return, EMP placed and triggered, hunted → lost → suspicious with the last-seen marker, health, pause, restart, end card, P phone.
+- **Real game**, paired on 5182 in headless Chrome: feed, tag, light, breach, remote disable and its return, Shutter played to the end (camera off for 25 s), a door unlocked, C4, noise-maker and EMP placed and fired, hunted → lost → suspicious with the last-seen marker, health, pause, restart, end card, P phone.
 - **A feed does not slow the game.** Game time ran at normal speed (1.0×) with a feed open, and the operative walked 2.39 m in the same time with and without one. Frame rate was 51 and 60 fps without a feed (before and after), 56 with one.
 - To reach those moments quickly I moved the operative, added items and ended the mission from the console. I did not play a mission from start to finish.
 - **A bug found and fixed on the way:** a tap on the map could also press the trigger that slid under the finger, and it fired charges. After the fix, 27 taps across the map fired none.
 
 ## Not checked
 - **A real phone.** Touch feel, vibration, Safari, notch spacing, one-handed reach and reading it outdoors all need one.
-- In the real game: finishing Shutter (opened and backed out only), locking or unlocking a door, C4, the noise-maker, smoke, and freeing the prisoner. All but the prisoner and door locks were used on the mock (smoke: held only).
+- In the real game: throwing smoke (selecting it on the phone works on the mock) and freeing the prisoner.
 - The alert ring going back to "clear" in the real game (seen on the mock).
 - Radio sound: the button is there, I did not listen to it.
 
 ## Tuning / decisions
-- **C4 fires on one tap,** unless you are within 8 m on the same floor; then it asks once more. The blast reaches 6 m.
+- **C4 fires on one tap,** unless you are within 8 m on the same floor; then it asks once more. The blast reaches 6 m, and at close range it took 3 of 5 health in my test.
 - Up to three placed charges get a trigger on the map, always in the order they were placed so they never swap under your thumb.
 - "Back to me" keeps your zoom if it is sensible, otherwise shows about 65 m across.
 - The feed stays open while its camera is off, and reconnects by itself.
