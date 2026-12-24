@@ -3,10 +3,10 @@
  * synchronized state. UI components read from this hook; they never talk to the relay.
  */
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import type { CompanionToGameEvent, GameToCompanionEvent } from '../shared/events';
+import type { CompanionSnapshot, CompanionToGameEvent, GameToCompanionEvent } from '../shared/events';
 import { PROTOCOL_VERSION } from '../shared/events';
 import { RelayClient, type LinkStatus } from '../shared/relayClient';
-import { EMPTY_LINK, reduceLink, type LinkData, type LocalAction } from './linkState';
+import { EMPTY_LINK, reduceLink, shouldRewatch, type LinkData, type LocalAction } from './linkState';
 import { buzz } from './haptics';
 
 export type { ActionFeedback } from './linkState';
@@ -48,6 +48,22 @@ export function useLinkApi(
   const counter = useRef(0);
   const sendRef = useRef(rawSend);
   sendRef.current = rawSend;
+
+  // The game drops a feed whose camera goes dark: ask again once it is back.
+  const lastState = useRef<CompanionSnapshot | null>(null);
+  const { state, watching } = data;
+  useEffect(() => {
+    if (state && shouldRewatch(watching, lastState.current, state)) sendRef.current({ type: 'WATCH_CAMERA', cameraId: watching });
+    lastState.current = state;
+  }, [state, watching]);
+
+  // Rendering a feed costs the laptop frames, so don't ask for one nobody is looking at.
+  useEffect(() => {
+    if (!watching) return;
+    const onVisible = () => sendRef.current({ type: 'WATCH_CAMERA', cameraId: document.hidden ? null : watching });
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [watching]);
 
   const newRequestId = useCallback(() => `r${Date.now().toString(36)}${(counter.current++).toString(36)}`, []);
   const send = useCallback((e: CompanionToGameEvent) => sendRef.current(e), []);

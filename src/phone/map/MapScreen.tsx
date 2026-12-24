@@ -1,511 +1,346 @@
 /**
- * The main screen (vision §6.1): the whole estate with pan, pinch and follow, a floor switcher
- * per building, tagged guards and camera cones. Tap anything for its actions.
+ * The main screen: the estate, following the operative until you drag or zoom, then staying put.
+ * Where it looks lives in a MapCamera owned by the app, so nothing here can lose your place.
+ * Tap anything for its actions; when things overlap, you choose.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useReducer, useRef } from 'react';
 import type { CompanionSnapshot, FloorIndex, MapSnapshot, TrackedEnemy, Vec2 } from '../../shared/events';
-import { IconClose, IconFollow, IconMinus, IconPlus } from '../icons';
-import { buildingById, defaultFloor, floorShort, floorsTopDown, isOwned, operativeLocation } from '../model';
+import { reducedMotion } from '../haptics';
+import { IconEstate, IconFollow, IconMinus, IconPlus } from '../icons';
+import { buildingById, defaultFloor, distance, floorShort, floorsTopDown, reach } from '../model';
+import { TriggerButton } from '../ui';
 import type { GhostlinkState } from '../useGhostlink';
-import { drawMap, pick, TileLayers, type BuildingSpot, type HitSpot, type MapTarget, type Rect } from './mapRender';
+import { ghostAlpha, trackGhost, type Ghost, type MapCamera, type OperativeSpot } from './mapCamera';
+import { drawMap, FAR, layersFor, type Rect } from './mapRender';
 import { MapSheet } from './MapSheet';
-import { clampView, fitScale, fitView, focusRect, lerpView, panBy, zoomAt, type Size, type View } from './viewport';
-
-export interface MapFocus {
-  target: MapTarget;
-  nonce: number;
-}
+import { buildingUnder, pickAll, type BuildingSpot, type HitSpot, type MapTarget } from './pick';
+import type { Size, View } from './viewport';
 
 interface Track {
-  fx: number;
-  fz: number;
-  ff: number;
-  tx: number;
-  tz: number;
-  tf: number;
+  from: Vec2;
+  to: Vec2;
+  fromA: number;
+  toA: number;
   at: number;
 }
 
-const LERP_MS = 210;
+/** Snapshots come every 200 ms; glide between them. */
+const GLIDE_MS = 210;
+/** The map redraws at 30 Hz (every frame only while it is being moved), to spare the battery and,
+ *  when the phone is embedded in the game's own page, the game. */
+const FRAME_MS = 30;
+const MAX_TRIGGERS = 3;
 
 function sample(t: Track, now: number): { position: Vec2; facing: number } {
-  const u = Math.min(1, Math.max(0, (now - t.at) / LERP_MS));
-  let df = t.tf - t.ff;
-  while (df > Math.PI) df -= Math.PI * 2;
-  while (df < -Math.PI) df += Math.PI * 2;
-  return { position: { x: t.fx + (t.tx - t.fx) * u, z: t.fz + (t.tz - t.fz) * u }, facing: t.ff + df * u };
+  const u = Math.min(1, Math.max(0, (now - t.at) / GLIDE_MS));
+  const turn = Math.atan2(Math.sin(t.toA - t.fromA), Math.cos(t.toA - t.fromA));
+  return { position: { x: t.from.x + (t.to.x - t.from.x) * u, z: t.from.z + (t.to.z - t.from.z) * u }, facing: t.fromA + turn * u };
 }
 
-function retarget(tracks: Map<string, Track>, id: string, p: Vec2, facing: number, now: number) {
-  const t = tracks.get(id);
-  if (!t) {
-    tracks.set(id, { fx: p.x, fz: p.z, ff: facing, tx: p.x, tz: p.z, tf: facing, at: now });
-    return;
-  }
-  const cur = sample(t, now);
-  const jump = Math.hypot(cur.position.x - p.x, cur.position.z - p.z) > 8;
-  t.fx = jump ? p.x : cur.position.x;
-  t.fz = jump ? p.z : cur.position.z;
-  t.ff = jump ? facing : cur.facing;
-  t.tx = p.x;
-  t.tz = p.z;
-  t.tf = facing;
-  t.at = now;
+function retarget(tracks: Map<string, Track>, id: string, to: Vec2, toA: number, now: number) {
+  const prev = tracks.get(id);
+  const cur = prev && sample(prev, now);
+  const glide = cur && distance(cur.position, to) <= 8;
+  tracks.set(id, { from: glide ? cur.position : to, fromA: glide ? cur.facing : toA, to, toA, at: now });
+}
+
+export function spotOf(s: CompanionSnapshot): OperativeSpot {
+  return { position: s.player.position, building: s.player.building ?? null, floor: s.player.floor ?? 0 };
 }
 
 export function MapScreen({
   g,
   map,
   state,
-  focus,
-  onOpenFeed,
+  camera,
+  picked,
+  covered,
+  onPick,
+  inset,
 }: {
   g: GhostlinkState;
   map: MapSnapshot;
   state: CompanionSnapshot;
-  focus: MapFocus | null;
-  onOpenFeed: (cameraId: string) => void;
+  camera: MapCamera;
+  /** What the popup shows: nothing, one thing, or several to choose from. */
+  picked: MapTarget[];
+  /** A feed slid over the popup: keep it, but don't show it until the feed closes. */
+  covered: boolean;
+  onPick: (targets: MapTarget[]) => void;
+  /** Pixels at the bottom covered by the feed. */
+  inset: number;
 }) {
   const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const sizeRef = useRef<Size>({ w: 1, h: 1 });
-  const viewRef = useRef<View | null>(null);
-  const flyRef = useRef<{ from: View; to: View; start: number; dur: number } | null>(null);
-  const spotsRef = useRef<{ spots: HitSpot[]; buildings: BuildingSpot[] }>({ spots: [], buildings: [] });
+  const drawn = useRef<{ spots: HitSpot[]; buildings: BuildingSpot[] }>({ spots: [], buildings: [] });
   const tracks = useRef(new Map<string, Track>());
-  const layers = useMemo(() => new TileLayers(map), [map]);
+  const ghost = useRef<Ghost | null>(null);
+  const layers = useMemo(() => layersFor(map), [map]);
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => camera.subscribe(redraw), [camera]);
 
-  const [follow, setFollow] = useState(true);
-  const [selected, setSelected] = useState<Record<string, FloorIndex>>({});
-  const [sheet, setSheet] = useState<MapTarget | null>(null);
-  const [focusId, setFocusId] = useState<string | null>(null);
-  const [legend, setLegend] = useState(false);
+  // Latest values for the draw loop and the gestures.
+  const live = useRef({ state, watching: g.watching, picked, covered, onPick, inset });
+  live.current = { state, watching: g.watching, picked, covered, onPick, inset };
 
-  // Latest values for the draw loop.
-  const live = useRef({ state, selected, sheet, follow, watching: g.watching });
-  live.current = { state, selected, sheet, follow, watching: g.watching };
-
-  // Smooth movement between 5 Hz snapshots.
   useEffect(() => {
     const now = performance.now();
-    retarget(tracks.current, '@player', state.player.position, state.player.facing, now);
+    retarget(tracks.current, '@me', state.player.position, state.player.facing, now);
     for (const e of state.enemies) retarget(tracks.current, e.id, e.position, e.facing, now);
-  }, [state]);
+    camera.see(spotOf(state));
+  }, [state, camera]);
 
-  // Show the operative's floor whenever they change floor or building.
-  const pb = state.player.building ?? null;
-  const pf = state.player.floor ?? 0;
-  useEffect(() => {
-    if (pb) setSelected((s) => (s[pb] === pf ? s : { ...s, [pb]: pf }));
-  }, [pb, pf]);
-
-  // Kit / Cameras asked to show something here.
-  useEffect(() => {
-    if (!focus) return;
-    setSheet(focus.target);
-    setFollow(false);
-    const pos = targetPosition(focus.target, state, map);
-    if (pos) {
-      if (pos.building) setSelected((s) => ({ ...s, [pos.building!]: pos.floor }));
-      const v = viewRef.current ?? fitView(map, sizeRef.current);
-      flyTo({ cx: pos.x, cz: pos.z, scale: Math.max(v.scale, 6) });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focus?.nonce]);
-
-  function flyTo(to: View, dur = 380) {
-    const from = viewRef.current ?? to;
-    flyRef.current = { from, to: clampView(to, map, sizeRef.current), start: performance.now(), dur };
-  }
-
-  // Canvas sizing, gestures and the draw loop.
   useEffect(() => {
     const stage = stageRef.current!;
     const canvas = canvasRef.current!;
     const ctx = canvas.getContext('2d')!;
+    const still = reducedMotion();
     let dpr = 1;
+    let size: Size = { w: 1, h: 1 };
+    let shift = live.current.inset;
+    let fitted = -1;
 
-    const resize = () => {
-      dpr = Math.min(window.devicePixelRatio || 1, 3);
-      const w = stage.clientWidth;
-      const h = stage.clientHeight;
-      sizeRef.current = { w, h };
-      canvas.width = Math.round(w * dpr);
-      canvas.height = Math.round(h * dpr);
-      canvas.style.width = `${w}px`;
-      canvas.style.height = `${h}px`;
-      if (!viewRef.current) {
-        const p = live.current.state.player.position;
-        viewRef.current = clampView({ cx: p.x, cz: p.z, scale: Math.max(3.2, fitScale(map, sizeRef.current) * 3.2) }, map, sizeRef.current);
-      } else viewRef.current = clampView(viewRef.current, map, sizeRef.current);
+    const measure = () => {
+      dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+      size = { w: stage.clientWidth, h: stage.clientHeight };
+      canvas.width = Math.round(size.w * dpr);
+      canvas.height = Math.round(size.h * dpr);
+      fitted = -1;
     };
-    resize();
-    const ro = new ResizeObserver(resize);
+    measure();
+    const ro = new ResizeObserver(measure);
     ro.observe(stage);
 
     // --- gestures ---
-    const pts = new Map<number, { x: number; y: number; sx: number; sy: number; t: number }>();
-    let pinch: { d: number; mx: number; my: number; view: View } | null = null;
+    const fingers = new Map<number, { x: number; y: number; sx: number; sy: number; t: number }>();
+    let pinch: { d: number; x: number; y: number; view: View } | null = null;
     let dragged = false;
     let lastTap = { t: 0, x: 0, y: 0 };
-    const local = (e: PointerEvent) => {
+    const spread = () => {
+      const [a, b] = [...fingers.values()];
+      return { d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    };
+    const popupOpen = () => live.current.picked.length > 0 && !live.current.covered;
+    const at = (e: PointerEvent) => {
       const r = stage.getBoundingClientRect();
       return { x: e.clientX - r.left, y: e.clientY - r.top };
     };
-    const stopFollow = () => {
-      if (live.current.follow) setFollow(false);
-      flyRef.current = null;
-    };
     const onDown = (e: PointerEvent) => {
-      if ((e.target as HTMLElement).closest('[data-overlay]')) return;
       stage.setPointerCapture(e.pointerId);
-      const p = local(e);
-      pts.set(e.pointerId, { ...p, sx: p.x, sy: p.y, t: performance.now() });
-      if (pts.size === 1) dragged = false;
-      if (pts.size === 2) {
-        const [a, b] = [...pts.values()];
-        pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, view: viewRef.current! };
+      const p = at(e);
+      fingers.set(e.pointerId, { ...p, sx: p.x, sy: p.y, t: performance.now() });
+      if (fingers.size === 1) dragged = false;
+      if (fingers.size === 2 && camera.view) {
+        pinch = { ...spread(), view: camera.view };
         dragged = true;
       }
     };
     const onMove = (e: PointerEvent) => {
-      const q = pts.get(e.pointerId);
-      if (!q) return;
-      const p = local(e);
-      const dx = p.x - q.x;
-      const dy = p.y - q.y;
-      q.x = p.x;
-      q.y = p.y;
-      const size = sizeRef.current;
-      if (pts.size >= 2 && pinch) {
-        const [a, b] = [...pts.values()];
-        const d = Math.hypot(a.x - b.x, a.y - b.y);
-        const mx = (a.x + b.x) / 2;
-        const my = (a.y + b.y) / 2;
-        let v = zoomAt(pinch.view, size, pinch.mx, pinch.my, d / Math.max(1, pinch.d), map);
-        v = panBy(v, mx - pinch.mx, my - pinch.my);
-        viewRef.current = clampView(v, map, size);
-        flyRef.current = null;
+      const f = fingers.get(e.pointerId);
+      if (!f) return;
+      const p = at(e);
+      const dx = p.x - f.x;
+      const dy = p.y - f.y;
+      f.x = p.x;
+      f.y = p.y;
+      if (pinch && fingers.size >= 2) {
+        const now = spread();
+        camera.pinch(pinch.view, pinch.x, pinch.y, now.d / pinch.d, now.x - pinch.x, now.y - pinch.y);
         return;
       }
-      if (!dragged && Math.hypot(p.x - q.sx, p.y - q.sy) > 7) {
+      if (!dragged && Math.hypot(p.x - f.sx, p.y - f.sy) > 9) {
         dragged = true;
-        stopFollow();
-      }
-      if (dragged && pts.size === 1) viewRef.current = clampView(panBy(viewRef.current!, dx, dy), map, size);
+        camera.pan(p.x - f.sx, p.y - f.sy);
+      } else if (dragged) camera.pan(dx, dy);
     };
     const onUp = (e: PointerEvent) => {
-      const q = pts.get(e.pointerId);
-      pts.delete(e.pointerId);
-      if (pts.size < 2) pinch = null;
-      if (pts.size === 1) {
-        // Continue as a one-finger drag from here.
-        const [r] = [...pts.values()];
-        r.sx = r.x;
-        r.sy = r.y;
-      }
-      if (!q || dragged || e.type === 'pointercancel') return;
-      if (performance.now() - q.t > 450) return;
+      const f = fingers.get(e.pointerId);
+      fingers.delete(e.pointerId);
+      if (fingers.size < 2) pinch = null;
       const now = performance.now();
-      const hit = pick(spotsRef.current.spots, spotsRef.current.buildings, q.x, q.y);
-      const isDouble = now - lastTap.t < 320 && Math.hypot(q.x - lastTap.x, q.y - lastTap.y) < 30;
-      lastTap = { t: now, x: q.x, y: q.y };
-      if (hit && hit.kind !== 'building') {
-        setSheet(hit);
-        return;
+      if (!f || dragged || e.type === 'pointercancel' || now - f.t > 600) return;
+      const hits = pickAll(drawn.current.spots, f.x, f.y);
+      const again = now - lastTap.t < 320 && Math.hypot(f.x - lastTap.x, f.y - lastTap.y) < 30;
+      lastTap = { t: now, x: f.x, y: f.y };
+      if (hits.length) return live.current.onPick(hits);
+      if (again) {
+        if (!live.current.covered) live.current.onPick([]);
+        return camera.zoom(2, now, still ? 0 : 220, f.x, f.y);
       }
-      if (isDouble) {
-        stopFollow();
-        const v = viewRef.current!;
-        flyTo(zoomAt(v, sizeRef.current, q.x, q.y, 2, map), 220);
-        return;
-      }
-      setSheet(hit);
+      // Bare ground closes the popup. A building only opens one while it is small on screen.
+      const b = buildingUnder(drawn.current.buildings, f.x, f.y);
+      const spot = b && drawn.current.buildings.find((q) => q.id === (b as { id: string }).id);
+      if (live.current.covered) return;
+      live.current.onPick(b && spot && spot.w < size.w && !popupOpen() ? [b] : []);
     };
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
-      const p = { x: e.offsetX, y: e.offsetY };
-      flyRef.current = null;
-      const keep = live.current.follow;
-      const v = zoomAt(viewRef.current!, sizeRef.current, keep ? sizeRef.current.w / 2 : p.x, keep ? sizeRef.current.h / 2 : p.y, Math.exp(-e.deltaY * 0.0016), map);
-      viewRef.current = clampView(v, map, sizeRef.current);
+      camera.zoom(Math.exp(-e.deltaY * 0.0016), performance.now(), 0, e.offsetX, e.offsetY);
     };
-    stage.addEventListener('pointerdown', onDown);
+    // Browsers send a click after the finger lifts, to whatever is there by then. The popup and the
+    // triggers move into place on that same lift, so without this a tap on the map could fire a charge.
+    const noLateClick = (e: TouchEvent) => e.preventDefault();
+    canvas.addEventListener('touchend', noLateClick, { passive: false });
+    canvas.addEventListener('pointerdown', onDown);
     stage.addEventListener('pointermove', onMove);
     stage.addEventListener('pointerup', onUp);
     stage.addEventListener('pointercancel', onUp);
-    stage.addEventListener('wheel', onWheel, { passive: false });
+    canvas.addEventListener('wheel', onWheel, { passive: false });
 
     // --- draw loop ---
     let raf = 0;
-    let lastFocusCheck = 0;
+    let last = 0;
+    let measured = 0;
     let reserved: Rect[] = [];
-    const measureOverlays = () => {
-      const base = stage.getBoundingClientRect();
-      reserved = [...stage.querySelectorAll<HTMLElement>('[data-overlay]')].map((el) => {
-        const r = el.getBoundingClientRect();
-        return { x: r.left - base.left, y: r.top - base.top, w: r.width, h: r.height };
-      });
-    };
-    measureOverlays();
-    const frame = (now: number) => {
-      raf = requestAnimationFrame(frame);
+    const draw = (now: number) => {
+      raf = requestAnimationFrame(draw);
       const L = live.current;
-      const size = sizeRef.current;
-      const fly = flyRef.current;
-      if (fly) {
-        const t = Math.min(1, (now - fly.start) / fly.dur);
-        viewRef.current = lerpView(fly.from, fly.to, t);
-        if (t >= 1) flyRef.current = null;
-      } else if (L.follow) {
-        const p = tracks.current.get('@player');
-        if (p) {
-          const s = sample(p, now).position;
-          const v = viewRef.current!;
-          viewRef.current = clampView({ ...v, cx: v.cx + (s.x - v.cx) * 0.25, cz: v.cz + (s.z - v.cz) * 0.25 }, map, size);
-        }
+      // The camera works with the part of the map you can see, so zooming keeps your point still.
+      if (fitted !== L.inset) {
+        fitted = L.inset;
+        camera.resize({ w: size.w, h: Math.max(1, size.h - fitted) });
       }
-      const view = viewRef.current!;
+      const busy = fingers.size > 0 || camera.moving || Math.abs(shift - L.inset) > 0.5;
+      if (!busy && now - last < FRAME_MS) return;
+      const dt = Math.min(100, now - last);
+      last = now;
+      shift = still ? L.inset : shift + (L.inset - shift) * (1 - Math.exp(-dt / 60));
+      if (now - measured > 400) {
+        measured = now;
+        const base = stage.getBoundingClientRect();
+        reserved = [...stage.querySelectorAll('[data-overlay]')].map((el) => {
+          const r = el.getBoundingClientRect();
+          return { x: r.left - base.left, y: r.top - base.top, w: r.width, h: r.height };
+        });
+      }
+      const mine = tracks.current.get('@me');
+      const me = mine ? sample(mine, now) : { position: L.state.player.position, facing: L.state.player.facing };
+      ghost.current = trackGhost(ghost.current, L.state.lastKnown, now);
+      const view = camera.tick(now, me.position);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const playerTrack = tracks.current.get('@player');
-      spotsRef.current = drawMap(ctx, size, view, layers, {
+      drawn.current = drawMap(ctx, size, view, layers, {
         map,
         state: L.state,
-        selected: L.selected,
+        floors: camera.floors,
         watching: L.watching,
-        highlight: L.sheet,
-        now,
-        reserved,
-        interp: {
-          player: playerTrack ? sample(playerTrack, now) : { position: L.state.player.position, facing: L.state.player.facing },
-          enemy: (e: TrackedEnemy) => {
-            const t = tracks.current.get(e.id);
-            return t ? sample(t, now) : { position: e.position, facing: e.facing };
-          },
+        highlight: L.picked.length === 1 ? L.picked[0] : null,
+        ghost: ghost.current && { ...ghost.current, alpha: ghostAlpha(ghost.current, now) },
+        inset: shift,
+        now: still ? 0 : now,
+        player: me,
+        enemy: (e: TrackedEnemy) => {
+          const t = tracks.current.get(e.id);
+          return t ? sample(t, now) : e;
         },
+        reserved,
       });
-      if (now - lastFocusCheck > 250) {
-        lastFocusCheck = now;
-        measureOverlays();
-        setFocusId(focusBuildingId(map, L.state, view, L.follow));
-      }
     };
-    raf = requestAnimationFrame(frame);
+    raf = requestAnimationFrame(draw);
 
     return () => {
       cancelAnimationFrame(raf);
       ro.disconnect();
-      stage.removeEventListener('pointerdown', onDown);
+      canvas.removeEventListener('touchend', noLateClick);
+      canvas.removeEventListener('pointerdown', onDown);
       stage.removeEventListener('pointermove', onMove);
       stage.removeEventListener('pointerup', onUp);
       stage.removeEventListener('pointercancel', onUp);
-      stage.removeEventListener('wheel', onWheel);
+      canvas.removeEventListener('wheel', onWheel);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [map, layers]);
+  }, [map, layers, camera]);
 
-  const loc = operativeLocation(map, state);
-  const focusB = buildingById(map, focusId);
-  const zoom = (factor: number) => {
-    const v = viewRef.current;
-    if (!v) return;
-    const s = sizeRef.current;
-    flyTo(zoomAt(v, s, s.w / 2, s.h / 2, factor, map), 200);
-  };
-  const objective = state.mission.objectives?.find((o) => !o.done && !o.optional)?.text ?? state.mission.objective;
+  const me = spotOf(state);
+  const popup = picked.length > 0 && !covered;
+  const chosen = picked.length === 1 ? picked[0] : null;
+  // Floors of the building in question: the one tapped, the one you're in, or the one in view.
+  const nearView = camera.view && !camera.follow ? closestBuilding(map, camera.view) : null;
+  const b = buildingById(map, chosen?.kind === 'building' ? chosen.id : camera.follow ? me.building : (nearView ?? me.building));
+  // The nearest charges, but always in the order they were placed: a trigger must not swap places
+  // with another one under the thumb. The one in the popup has its button there.
+  const placed = state.devices.filter((d) => d.type === 'charge');
+  const near = new Set([...placed].sort((x, y) => reach(state, x) - reach(state, y)).slice(0, MAX_TRIGGERS));
+  const charges = placed.filter((d) => near.has(d) && !(popup && chosen?.kind === 'device' && chosen.id === d.id));
 
   return (
-    <section className="map-screen">
-      <header className="map-head">
-        <div className="where">
-          <b>{loc.place}</b>
-          {loc.detail && <span> · {loc.detail}</span>}
-        </div>
-        <div className="objective">▸ {objective}</div>
-      </header>
-
-      <div className="chips" role="toolbar" aria-label="Jump to">
-        <button
-          type="button"
-          className="chip-btn"
-          onClick={() => {
-            setFollow(false);
-            flyTo(fitView(map, sizeRef.current));
-          }}
-        >
-          Estate
-        </button>
-        {(map.buildings ?? []).map((b) => (
-          <button
-            type="button"
-            key={b.id}
-            className={`chip-btn ${focusId === b.id ? 'on' : ''} ${isOwned(state, b.id) ? 'owned' : 'locked'}`}
-            onClick={() => {
-              setFollow(false);
-              flyTo(focusRect(b, sizeRef.current));
-            }}
-          >
-            {b.name}
-          </button>
-        ))}
-      </div>
-
-      <div ref={stageRef} className="map-stage">
-        <canvas ref={canvasRef} className="map-canvas" />
-
-        <div className="map-tools tl" data-overlay>
-          <button
-            type="button"
-            className={`tool ${follow ? 'on' : ''}`}
-            aria-pressed={follow}
-            aria-label="Follow the operative"
-            onClick={() => {
-              setFollow(true);
-              const v = viewRef.current;
-              const p = state.player.position;
-              if (v) flyTo({ cx: p.x, cz: p.z, scale: Math.max(v.scale, 4) }, 300);
-            }}
-          >
-            <IconFollow on={follow} />
-          </button>
-        </div>
-
-        {focusB && focusB.floors.length > 1 && (
-          <div className="floors" data-overlay aria-label={`${focusB.name} floors`}>
-            <div className="floors-name">{focusB.name.split(' ')[0]}</div>
-            {floorsTopDown(focusB).map((f) => {
-              const sel = (selected[focusB.id] ?? defaultFloor(focusB)) === f;
-              const you = state.player.building === focusB.id && (state.player.floor ?? 0) === f;
-              const tagged = state.enemies.filter((e) => (e.floor ?? 0) === f && e.status !== 'dead' && e.status !== 'down' && inside(focusB, e.position)).length;
-              return (
-                <button
-                  type="button"
-                  key={f}
-                  className={`floor-btn ${sel ? 'on' : ''}`}
-                  aria-pressed={sel}
-                  onClick={() => setSelected((s) => ({ ...s, [focusB.id]: f }))}
-                >
-                  {floorShort(f)}
-                  {you && <i className="you" />}
-                  {tagged > 0 && <i className="foes">{tagged}</i>}
+    <section ref={stageRef} className="map">
+      <canvas ref={canvasRef} />
+      <div className="dock" style={inset ? { bottom: inset } : undefined}>
+        <div className="dock-row">
+          <div className="dock-left">
+            {charges.map((d) => (
+              <div key={d.id} data-overlay>
+                <TriggerButton g={g} state={state} d={d} metres={Math.round(distance(d.position, me.position))} />
+              </div>
+            ))}
+            {!camera.follow && (
+              <button type="button" className="back-to-me" data-overlay onClick={() => camera.backToMe(me)}>
+                <IconFollow />
+                Back to me
+              </button>
+            )}
+          </div>
+          <div className="dock-right">
+            {b && b.floors.length > 1 && (camera.view?.scale ?? 0) >= FAR && (
+              <div className="floors" data-overlay role="group" aria-label={`${b.name} floors`}>
+                {floorsTopDown(b).map((f) => {
+                  const on = (camera.floors[b.id] ?? defaultFloor(b)) === f;
+                  const here = me.building === b.id && me.floor === f;
+                  return (
+                    <button key={f} type="button" className={on ? 'on' : ''} aria-pressed={on} aria-label={`Floor ${floorShort(f)}${here ? ', you are here' : ''}`} onClick={() => camera.showFloor(b.id, f, me)}>
+                      {floorShort(f)}
+                      {here && <i />}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            {!popup && inset === 0 && (
+              <div className="zoom" data-overlay>
+                <button type="button" aria-label="Zoom in" onClick={() => camera.zoom(1.7, performance.now())}>
+                  <IconPlus />
                 </button>
-              );
-            })}
+                <button type="button" aria-label="Zoom out" onClick={() => camera.zoom(1 / 1.7, performance.now())}>
+                  <IconMinus />
+                </button>
+                <button type="button" aria-label="Whole estate" onClick={() => camera.overview(performance.now())}>
+                  <IconEstate />
+                </button>
+              </div>
+            )}
           </div>
-        )}
-
-        <div className="map-tools br" data-overlay>
-          <button type="button" className="tool" aria-label="Zoom in" onClick={() => zoom(1.8)}>
-            <IconPlus />
-          </button>
-          <button type="button" className="tool" aria-label="Zoom out" onClick={() => zoom(1 / 1.8)}>
-            <IconMinus />
-          </button>
-          <button type="button" className={`tool txt ${legend ? 'on' : ''}`} aria-label="Legend" onClick={() => setLegend((v) => !v)}>
-            ?
-          </button>
         </div>
-
-        {legend && (
-          <div className="legend" data-overlay onClick={() => setLegend(false)}>
-            <span><i className="lg you" /> you</span>
-            <span><i className="lg foe" /> tagged / seen guard</span>
-            <span><i className="lg foe hollow" /> last seen</span>
-            <span><i className="lg sus" /> suspicious</span>
-            <span><i className="lg cam" /> camera + cone</span>
-            <span><i className="lg lamp" /> light</span>
-            <span><i className="lg door" /> locked door</span>
-            <span><i className="lg c4" /> placed charge</span>
-            <span><i className="lg exfil" /> extraction</span>
-            <span className="dim">Tap anything for actions. Pinch or double-tap to zoom.</span>
-          </div>
-        )}
-
-        {g.watching && (
-          <FeedThumb g={g} onOpen={() => onOpenFeed(g.watching!)} onClose={() => g.watch(null)} />
+        {popup && (
+          <MapSheet
+            g={g}
+            map={map}
+            state={state}
+            targets={picked}
+            onPick={onPick}
+            onZoom={(id) => {
+              const rect = buildingById(map, id);
+              if (rect) camera.lookAtRect(rect, performance.now());
+              onPick([]);
+            }}
+          />
         )}
       </div>
-
-      {sheet && (
-        <MapSheet
-          g={g}
-          map={map}
-          state={state}
-          target={sheet}
-          selected={selected}
-          onClose={() => setSheet(null)}
-          onFloor={(b, f) => setSelected((s) => ({ ...s, [b]: f }))}
-          onFly={(b) => {
-            const bb = buildingById(map, b);
-            if (bb) {
-              setFollow(false);
-              flyTo(focusRect(bb, sizeRef.current));
-            }
-          }}
-          onOpenFeed={onOpenFeed}
-        />
-      )}
     </section>
   );
 }
 
-function FeedThumb({ g, onOpen, onClose }: { g: GhostlinkState; onOpen: () => void; onClose: () => void }) {
-  const cam = g.state?.devices.find((d) => d.id === g.watching);
-  const frame = g.frame && g.frame.cameraId === g.watching ? g.frame : null;
-  return (
-    <div className="pip" data-overlay>
-      <button type="button" className="pip-view" onClick={onOpen} aria-label={`Open ${cam?.name ?? 'feed'}`}>
-        {frame ? <img src={frame.image} alt="" /> : <span className="pip-wait">LINKING…</span>}
-        <span className="pip-name">
-          <i className="rec" /> {cam?.name ?? 'Feed'}
-        </span>
-      </button>
-      <button type="button" className="pip-x" onClick={onClose} aria-label="Stop watching">
-        <IconClose size={14} />
-      </button>
-    </div>
-  );
-}
-
-function inside(b: { x: number; z: number; w: number; h: number }, p: Vec2): boolean {
-  return p.x >= b.x && p.x < b.x + b.w && p.z >= b.z && p.z < b.z + b.h;
-}
-
-/** Which building the floor switcher is for: the operative's when following, else the one in view. */
-function focusBuildingId(map: MapSnapshot, s: CompanionSnapshot, v: View, follow: boolean): string | null {
-  if (follow && s.player.building) return s.player.building;
-  let best: string | null = null;
-  let bestD = Infinity;
+/** The building under the middle of the view, or within a thumb's width of it. */
+function closestBuilding(map: MapSnapshot, v: View): string | null {
+  let best: { id: string; d: number } | null = null;
   for (const b of map.buildings ?? []) {
-    const dx = Math.max(b.x - v.cx, 0, v.cx - (b.x + b.w));
-    const dz = Math.max(b.z - v.cz, 0, v.cz - (b.z + b.h));
-    const d = Math.hypot(dx, dz);
-    if (d < bestD) {
-      bestD = d;
-      best = b.id;
-    }
+    const d = Math.hypot(Math.max(b.x - v.cx, 0, v.cx - (b.x + b.w)), Math.max(b.z - v.cz, 0, v.cz - (b.z + b.h)));
+    if (!best || d < best.d) best = { id: b.id, d };
   }
-  // Only when the building is close to the centre of the screen (within ~90 px).
-  return bestD * v.scale <= 90 ? best : null;
+  return best && best.d * v.scale <= 90 ? best.id : null;
 }
 
-function targetPosition(t: MapTarget, s: CompanionSnapshot, map: MapSnapshot): { x: number; z: number; building: string | null; floor: FloorIndex } | null {
-  if (t.kind === 'device') {
-    const d = s.devices.find((x) => x.id === t.id);
-    return d ? { x: d.position.x, z: d.position.z, building: d.building ?? null, floor: d.floor ?? 0 } : null;
-  }
-  if (t.kind === 'enemy') {
-    const e = s.enemies.find((x) => x.id === t.id);
-    if (!e) return null;
-    const b = (map.buildings ?? []).find((q) => inside(q, e.position));
-    return { x: e.position.x, z: e.position.z, building: b?.id ?? null, floor: e.floor ?? 0 };
-  }
-  if (t.kind === 'operative') return { x: s.player.position.x, z: s.player.position.z, building: s.player.building ?? null, floor: s.player.floor ?? 0 };
-  if (t.kind === 'extraction' && map.extraction) return { ...map.extraction, building: null, floor: 0 };
-  if (t.kind === 'building') {
-    const b = buildingById(map, t.id);
-    return b ? { x: b.x + b.w / 2, z: b.z + b.h / 2, building: null, floor: 0 } : null;
-  }
-  return null;
+/** Where something is, for "show it on the map". */
+export function whereIs(s: CompanionSnapshot, deviceId: string): { position: Vec2; building: string | null; floor: FloorIndex } | null {
+  const d = s.devices.find((x) => x.id === deviceId);
+  return d ? { position: d.position, building: d.building ?? null, floor: d.floor ?? 0 } : null;
 }
 

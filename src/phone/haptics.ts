@@ -12,3 +12,8 @@ export function buzz(pattern: number | number[]): void {
     /* unsupported */
   }
 }
+
+/** The phone asks for less movement (Settings > Accessibility). */
+export function reducedMotion(): boolean {
+  return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+}

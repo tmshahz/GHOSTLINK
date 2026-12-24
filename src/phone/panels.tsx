@@ -1,7 +1,6 @@
-/**
- * Comms and Intel: kept simple for now (vision §6.4: dialogue on the phone comes later).
- */
+/** Comms, the mission view (opened from the status strip) and the end card. */
 import type { CommsMessage, CompanionSnapshot, IntelEntry } from '../shared/events';
+import { IconClose } from './icons';
 import { formatMissionTime } from './model';
 
 export function CommsPanel({ comms }: { comms: CommsMessage[] }) {
@@ -26,78 +25,101 @@ export function CommsPanel({ comms }: { comms: CommsMessage[] }) {
   );
 }
 
-export function IntelPanel({ state, intel }: { state: CompanionSnapshot; intel: IntelEntry[] }) {
-  const objectives = state.mission.objectives ?? [{ id: 'main', text: state.mission.objective, optional: false, done: false }];
-  const main = objectives.filter((o) => !o.optional);
-  const optional = objectives.filter((o) => o.optional);
+/** Objectives, score and recovered files. Opens over the current screen and closes back to it. */
+export function MissionView({
+  state,
+  intel,
+  link,
+  sound,
+  onClose,
+}: {
+  state: CompanionSnapshot;
+  intel: IntelEntry[];
+  /** How the phone is connected, with the pairing code. */
+  link: string;
+  sound: { on: boolean; loading: boolean; toggle: () => void };
+  onClose: () => void;
+}) {
+  const m = state.mission;
+  const objectives = m.objectives ?? [{ id: 'main', text: m.objective, optional: false, done: false }];
   return (
-    <div className="stack">
-      <section className="panel">
-        <div className="panel-title">OBJECTIVES</div>
-        <ul className="objectives">
-          {main.map((o) => (
+    <section className="mission" role="dialog" aria-label="Mission">
+      <div className="mission-scroll">
+        {m.score !== undefined && (
+          <div className="score">
+            <span>Score</span>
+            <b>{m.score}</b>
+          </div>
+        )}
+        <h2>Objectives</h2>
+        <ul>
+          {objectives.map((o) => (
             <li key={o.id} className={o.done ? 'done' : ''}>
               <i aria-hidden>{o.done ? '■' : '□'}</i>
-              {o.text}
+              <span>
+                {o.text}
+                {(o.optional || o.done) && <small>{o.done ? 'Done' : 'Optional'}</small>}
+              </span>
             </li>
           ))}
         </ul>
-        {optional.length > 0 && (
-          <>
-            <div className="panel-title">OPTIONAL</div>
-            <ul className="objectives optional">
-              {optional.map((o) => (
-                <li key={o.id} className={o.done ? 'done' : ''}>
-                  <i aria-hidden>{o.done ? '■' : '□'}</i>
-                  {o.text}
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
-      </section>
-      {intel.length === 0 && (
-        <section className="panel">
-          <p className="dim">No recovered files yet. Breached networks turn up intel.</p>
-        </section>
-      )}
-      {[...intel].reverse().map((e) => (
-        <article key={e.id} className="intel-card">
-          <div className="panel-title">{e.category.toUpperCase()}</div>
-          <h2>{e.title}</h2>
-          <p>{e.body}</p>
-        </article>
-      ))}
-    </div>
+        {intel.length > 0 && <h2>Files</h2>}
+        {[...intel].reverse().map((e) => (
+          <article key={e.id}>
+            <h3>{e.title}</h3>
+            <p>{e.body}</p>
+          </article>
+        ))}
+        <h2>Network trace</h2>
+        <div className={`trace ${state.trace >= 60 ? 'high' : ''}`}>
+          <div>
+            <i style={{ transform: `scaleX(${Math.min(1, state.trace / 100)})` }} />
+          </div>
+          <span>
+            {Math.round(state.trace)}%{state.trace >= 60 ? ' · high' : ''}
+          </span>
+        </div>
+        <p className="note">{link}</p>
+      </div>
+      <div className="mission-foot">
+        <button type="button" className="act stone" aria-pressed={sound.on} disabled={sound.loading} onClick={sound.toggle}>
+          <span>{sound.loading ? 'Loading sound' : sound.on ? 'Radio sound on' : 'Radio sound off'}</span>
+        </button>
+        <button type="button" className="square big" aria-label="Close mission" onClick={onClose}>
+          <IconClose />
+        </button>
+      </div>
+    </section>
   );
 }
 
-/** End of mission: the laptop shows the same debrief. Sits over the bottom of the screen so the map stays readable. */
+/** End of mission, over the bottom of the screen so the map stays readable. */
 export function MissionEnd({ state }: { state: CompanionSnapshot }) {
   const m = state.mission;
   const won = m.status === 'complete';
-  const required = (m.objectives ?? []).filter((o) => !o.optional);
-  const done = required.filter((o) => o.done).length;
   const st = m.stats;
   const cells: [string, number][] = st
     ? [
-        ['Spotted', st.timesSpotted],
-        ['Alarms', st.alarms],
         ['Knockouts', st.knockouts],
         ['Kills', st.kills],
-        ['Items used', st.itemsUsed],
+        ['Spotted', st.timesSpotted],
+        ['Alarms', st.alarms],
       ]
     : [];
   return (
-    <section className={`mission-end ${won ? 'complete' : 'failed'}`} role="status">
-      <div className="mission-end-title">{won ? 'MISSION COMPLETE' : 'OPERATION COMPROMISED'}</div>
-      <div className="mission-end-sub">{m.reason ?? (won ? 'Extracted' : 'Mission failed')}</div>
-      <div className="mission-end-meta">
-        {formatMissionTime(state.time)}
-        {required.length > 0 && ` · ${done} of ${required.length} objectives`}
-      </div>
+    <section className={`end ${won ? 'won' : 'lost'}`} role="status">
+      <h2>{won ? 'Mission complete' : 'Mission failed'}</h2>
+      <p>
+        {m.reason ?? (won ? 'Extracted' : 'You were stopped')} · {formatMissionTime(state.time)}
+      </p>
+      {m.score !== undefined && (
+        <div className="score">
+          <span>Score</span>
+          <b>{m.score}</b>
+        </div>
+      )}
       {cells.length > 0 && (
-        <div className="mission-end-stats">
+        <div className="end-stats">
           {cells.map(([k, v]) => (
             <span key={k}>
               <b>{v}</b>
@@ -106,8 +128,7 @@ export function MissionEnd({ state }: { state: CompanionSnapshot }) {
           ))}
         </div>
       )}
-      <div className="mission-end-hint">Press R on the laptop to play again. The phone stays linked.</div>
+      <p className="note">Play again from the laptop. The phone stays linked.</p>
     </section>
   );
 }
-

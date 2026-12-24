@@ -1,239 +1,92 @@
 /**
- * Cameras (vision §6.2): feeds grouped by network and floor. Outside cameras from the start,
- * a building's after its breach. The viewer streams CAMERA_FRAMEs; tap a guard to tag them.
+ * Every camera, nearest first, then by network. Tap one to open its feed over the list. The order
+ * only refreshes when the operative has really moved, so rows never jump under a thumb.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useRef } from 'react';
 import type { CompanionSnapshot, DeviceSnapshot, MapSnapshot } from '../../shared/events';
-import { buzz } from '../haptics';
-import { DeviceIcon, IconChevron, IconClose, IconLock, IconMap } from '../icons';
-import { cameraGroups, cameraListName, cameraOnline, deviceStatus, formatMissionTime, guardLabel, placeLabel, reasonText, secondsLeft, watchableCameras } from '../model';
+import { DeviceIcon, IconChevron, IconLock } from '../icons';
+import { cameraGroups, cameraListName, cameraOnline, deviceStatus, distance, nearestCameras, placeLabel } from '../model';
 import type { GhostlinkState } from '../useGhostlink';
+
+const NEAREST = 6;
+const RESORT_M = 8;
+
+function useNearest(s: CompanionSnapshot): DeviceSnapshot[] {
+  const p = s.player;
+  const key = `${s.zones.join()}|${p.building ?? ''}|${p.floor ?? 0}`;
+  const kept = useRef<{ key: string; at: { x: number; z: number }; ids: string[] } | null>(null);
+  if (!kept.current || kept.current.key !== key || distance(kept.current.at, p.position) > RESORT_M) {
+    kept.current = { key, at: p.position, ids: nearestCameras(s).slice(0, NEAREST).map((c) => c.id) };
+  }
+  return kept.current.ids.flatMap((id) => s.devices.find((d) => d.id === id) ?? []);
+}
 
 export function CamerasScreen({
   g,
   map,
   state,
-  onShowOnMap,
+  open,
+  onOpen,
 }: {
   g: GhostlinkState;
   map: MapSnapshot;
   state: CompanionSnapshot;
-  onShowOnMap: (cameraId: string) => void;
+  /** Networks unfolded in the list. Kept by the app, so it survives a tab change. */
+  open: readonly string[];
+  onOpen: (zones: string[]) => void;
 }) {
+  const nearest = useNearest(state);
   const groups = cameraGroups(map, state);
-  const watching = g.watching ? state.devices.find((d) => d.id === g.watching) : null;
-
-  return (
-    <div className="stack cams">
-      {watching && (
-        <FeedViewer g={g} map={map} state={state} cam={watching} onShowOnMap={onShowOnMap} />
-      )}
-      {!watching && (
-        <section className="panel hint-panel">
-          <p>
-            Pick a camera to watch. Guards it can see show on the map while you watch, and you can tag them from the feed.
-          </p>
-        </section>
-      )}
-      {groups.length === 0 && (
-        <section className="panel">
-          <p className="dim">No cameras on this level.</p>
-        </section>
-      )}
-      {groups.map((grp) => (
-        <section key={grp.zone} className={`panel cam-group ${grp.owned ? 'owned' : 'locked'}`}>
-          <header className="cam-group-head">
-            <div className="panel-title">{grp.title.toUpperCase()}</div>
-            {grp.owned ? (
-              <span className="chip ghost">{grp.total} LIVE</span>
-            ) : (
-              <span className="chip lock">
-                <IconLock size={13} /> {grp.total} LOCKED
-              </span>
-            )}
-          </header>
-          {!grp.owned && (
-            <p className="lock-note">
-              {grp.building ? `Get inside the ${grp.building.name.toLowerCase()} and run the breach to unlock every camera on every floor.` : 'Breach this network to view these cameras.'}
-            </p>
-          )}
-          {!grp.owned && (
-            <div className="lock-floors">
-              {grp.floors.map((fl) => (
-                <span key={fl.title}>
-                  {fl.title} · {fl.cameras.length}
-                </span>
-              ))}
-            </div>
-          )}
-          {grp.owned && grp.floors.map((fl) => (
-            <div key={fl.title} className="cam-floor">
-              {grp.floors.length > 1 || fl.floor !== null ? <div className="cam-floor-title">{fl.title}</div> : null}
-              {fl.cameras.map((c) => (
-                <CamRow key={c.id} c={c} name={cameraListName(c, fl.near)} on={g.watching === c.id} onWatch={() => g.watch(g.watching === c.id ? null : c.id)} />
-              ))}
-            </div>
-          ))}
-        </section>
-      ))}
-    </div>
-  );
-}
-
-function CamRow({ c, name, on, onWatch }: { c: DeviceSnapshot; name: string; on: boolean; onWatch: () => void }) {
-  const can = c.actions.includes('watch');
-  const online = cameraOnline(c);
-  return (
-    <button type="button" className={`cam-row ${on ? 'on' : ''} ${can ? '' : 'locked'}`} disabled={!can} onClick={onWatch}>
-      <span className={`cam-ico ${online ? 'bad' : 'ghost'}`}>
-        <DeviceIcon type="camera" />
+  const me = state.player.position;
+  const row = (c: DeviceSnapshot, name: string, place: string) => (
+    <button key={c.id} type="button" className={`row ${g.watching === c.id ? 'on' : ''}`} onClick={() => g.watch(c.id)}>
+      <span className={`row-icon ${cameraOnline(c) ? '' : 'off'}`}>
+        <DeviceIcon type="camera" size={24} />
       </span>
-      <span className="cam-name">{name}</span>
-      <span className={`cam-state ${online ? '' : 'off'}`}>{on ? 'WATCHING' : deviceStatus(c).toUpperCase()}</span>
+      <span className="row-text">
+        <b>{name}</b>
+        <small>{place}</small>
+      </span>
+      <span className="row-end">{cameraOnline(c) ? `${Math.round(distance(c.position, me))} m` : deviceStatus(c)}</span>
     </button>
   );
-}
-
-function FeedViewer({
-  g,
-  map,
-  state,
-  cam,
-  onShowOnMap,
-}: {
-  g: GhostlinkState;
-  map: MapSnapshot;
-  state: CompanionSnapshot;
-  cam: DeviceSnapshot;
-  onShowOnMap: (cameraId: string) => void;
-}) {
-  const frame = g.frame && g.frame.cameraId === cam.id ? g.frame : null;
-  const [, setTick] = useState(0);
-  const [tags, setTags] = useState<Record<string, string>>({});
-  const [lastTag, setLastTag] = useState<{ enemyId: string; requestId: string } | null>(null);
-  const swipe = useRef<{ x: number; y: number } | null>(null);
-  const root = useRef<HTMLElement>(null);
-
-  // A camera picked from far down the list starts a feed above the fold: bring it into view.
-  useEffect(() => {
-    root.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
-  }, [cam.id]);
-  useEffect(() => {
-    const id = window.setInterval(() => setTick((n) => n + 1), 500);
-    return () => window.clearInterval(id);
-  }, []);
-  useEffect(() => {
-    setTags({});
-    setLastTag(null);
-  }, [cam.id]);
-
-  const list = watchableCameras(map, state);
-  const idx = list.findIndex((c) => c.id === cam.id);
-  const step = (dir: 1 | -1) => {
-    if (list.length < 2) return;
-    const next = list[(idx + dir + list.length) % list.length];
-    g.watch(next.id);
-  };
-
-  const online = cameraOnline(cam);
-  const stale = frame ? Date.now() - frame.receivedAt > 2200 : false;
-  const lastResult = lastTag ? g.results[lastTag.requestId] : undefined;
 
   return (
-    <section ref={root} className="feed panel ghost" aria-label={`${cam.name} feed`}>
-      <div
-        className="feed-frame"
-        style={{ aspectRatio: frame ? `${frame.width} / ${frame.height}` : '16 / 9' }}
-        onPointerDown={(e) => {
-          if ((e.target as HTMLElement).closest('.target')) return;
-          swipe.current = { x: e.clientX, y: e.clientY };
-        }}
-        onPointerUp={(e) => {
-          const s = swipe.current;
-          swipe.current = null;
-          if (!s) return;
-          const dx = e.clientX - s.x;
-          if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(e.clientY - s.y) * 1.5) step(dx < 0 ? 1 : -1);
-        }}
-      >
-        {frame && <img src={frame.image} alt={`${cam.name} live`} draggable={false} />}
-        {frame &&
-          online &&
-          !stale &&
-          frame.targets.map((t) => {
-            const req = tags[t.enemyId];
-            const res = req ? g.results[req] : undefined;
-            const pending = Boolean(req && !res);
-            const failed = Boolean(res && !res.accepted);
-            const tagged = t.tagged || Boolean(res?.accepted);
-            const [u, v, w, h] = t.box;
-            return (
-              <button
-                key={t.enemyId}
-                type="button"
-                className={`target ${tagged ? 'tagged' : ''} ${pending ? 'pending' : ''} ${failed ? 'failed' : ''}`}
-                style={{ left: `${u * 100}%`, top: `${v * 100}%`, width: `${w * 100}%`, height: `${h * 100}%` }}
-                aria-label={tagged ? `${guardLabel(t.enemyId)} tagged` : `Tag ${guardLabel(t.enemyId)}`}
-                onClick={() => {
-                  if (tagged || pending) return;
-                  const requestId = g.tag(t.enemyId, cam.id);
-                  setTags((m) => ({ ...m, [t.enemyId]: requestId }));
-                  setLastTag({ enemyId: t.enemyId, requestId });
-                  buzz(15);
-                }}
-              >
-                <span className="target-label">{tagged ? `${guardLabel(t.enemyId)} ◆` : pending ? 'TAGGING' : failed ? 'LOST' : 'TAG'}</span>
-              </button>
-            );
-          })}
-        <div className="feed-hud">
-          <span className="feed-name">
-            <i className="rec" /> {cam.name.toUpperCase()}
-          </span>
-          <span className="feed-time">{frame ? formatMissionTime(frame.time) : '--:--'}</span>
-        </div>
-        <div className="feed-place">{placeLabel(map, cam)}</div>
-        {!online ? (
-          <div className="feed-state static">
-            NO SIGNAL
-            <small>{secondsLeft(cam) > 0 ? `camera off · back in ${secondsLeft(cam)}s` : 'camera off'}</small>
+    <div className="list">
+      <h2>Nearest</h2>
+      {nearest.length === 0 && <p className="note">No cameras on your networks.</p>}
+      {nearest.map((c) => row(c, c.name, placeLabel(map, c)))}
+      <h2>By place</h2>
+      {groups.map((grp) =>
+        grp.owned ? (
+          <section key={grp.zone}>
+            <button
+              type="button"
+              className="row fold"
+              aria-expanded={open.includes(grp.zone)}
+              onClick={() => onOpen(open.includes(grp.zone) ? open.filter((z) => z !== grp.zone) : [...open, grp.zone])}
+            >
+              <span className="row-text">
+                <b>{grp.title}</b>
+              </span>
+              <span className="row-end">{grp.total}</span>
+              <IconChevron dir={open.includes(grp.zone) ? 'up' : 'down'} />
+            </button>
+            {open.includes(grp.zone) && grp.floors.map((f) => f.cameras.map((c) => row(c, cameraListName(c, f.near), f.title)))}
+          </section>
+        ) : (
+          <div key={grp.zone} className="row locked">
+            <span className="row-icon">
+              <IconLock size={22} />
+            </span>
+            <span className="row-text">
+              <b>{grp.title}</b>
+              <small>Locked · get inside and breach it</small>
+            </span>
+            <span className="row-end">{grp.total}</span>
           </div>
-        ) : !frame ? (
-          <div className="feed-state static">LINKING FEED…</div>
-        ) : stale ? (
-          <div className="feed-state static">
-            SIGNAL LOST<small>waiting for the laptop</small>
-          </div>
-        ) : null}
-      </div>
-
-      <div className="feed-bar">
-        <button type="button" className="tool" aria-label="Previous camera" onClick={() => step(-1)} disabled={list.length < 2}>
-          <IconChevron dir="left" />
-        </button>
-        <div className="feed-count">
-          {idx + 1} / {list.length}
-        </div>
-        <button type="button" className="tool" aria-label="Next camera" onClick={() => step(1)} disabled={list.length < 2}>
-          <IconChevron dir="right" />
-        </button>
-        <span className="grow" />
-        <button type="button" className="tool" aria-label="Show on map" onClick={() => onShowOnMap(cam.id)}>
-          <IconMap />
-        </button>
-        <button type="button" className="tool" aria-label="Stop watching" onClick={() => g.watch(null)}>
-          <IconClose />
-        </button>
-      </div>
-      <div className={`feed-note ${lastResult ? (lastResult.accepted ? 'ok' : 'bad') : ''}`}>
-        {lastTag && lastResult
-          ? lastResult.accepted
-            ? `${guardLabel(lastTag.enemyId)} tagged. They stay on the map.`
-            : reasonText(lastResult.reason)
-          : frame && frame.targets.length
-            ? `${frame.targets.length} in view · tap a guard to tag them`
-            : 'Nobody in view. Swipe for the next camera.'}
-      </div>
-    </section>
+        ),
+      )}
+    </div>
   );
 }

@@ -7,6 +7,7 @@ import type {
   CompanionSnapshot,
   DeviceSnapshot,
   FloorIndex,
+  InventoryItem,
   ItemKind,
   MapSnapshot,
   NetworkZoneId,
@@ -113,9 +114,20 @@ export function fireAction(d: DeviceSnapshot): string | null {
   return d.actions.find((a) => FIRE_ACTIONS.includes(a)) ?? null;
 }
 
-/** Actions that can't be taken back and deserve a second tap. */
-export function needsConfirm(action: string): boolean {
-  return action === 'detonate';
+/** The game's C4 blast reaches 6 m (BLAST_RADIUS); warn a little further out. */
+const BLAST_WARNING_M = 8;
+
+/** C4 fires on one tap, unless the operative would be caught in the blast: then it asks first. */
+export function blastRisk(s: Pick<CompanionSnapshot, 'player'>, d: DeviceSnapshot): boolean {
+  if (chargeKind(d) !== 'c4') return false;
+  const p = s.player;
+  const sameFloor = (d.floor ?? 0) === (p.floor ?? 0) && (d.building ?? null) === (p.building ?? null);
+  return sameFloor && distance(d.position, p.position) <= BLAST_WARNING_M;
+}
+
+/** What the kit lists. Medkits heal on pickup and ammo belongs to its gun, so neither appears. */
+export function carriedItems(s: Pick<CompanionSnapshot, 'player'>): InventoryItem[] {
+  return s.player.inventory.filter((i) => i.kind !== 'medkit' && i.kind !== 'tranq-darts' && i.kind !== 'pistol-ammo');
 }
 
 export function actionLabel(d: DeviceSnapshot, action: string): string {
@@ -321,9 +333,31 @@ export function cameraGroups(map: MapSnapshot, s: CompanionSnapshot): CameraGrou
   });
 }
 
-/** Cameras the phone may watch right now, in the order the viewer cycles through them. */
-export function watchableCameras(map: MapSnapshot, s: CompanionSnapshot): DeviceSnapshot[] {
-  return cameraGroups(map, s).flatMap((g) => g.floors.flatMap((f) => f.cameras.filter((c) => c.actions.includes('watch'))));
+/**
+ * How far away something feels: metres on the ground, plus a cost for another floor or another
+ * building, so the camera down the corridor beats the one right above your head.
+ */
+export function reach(s: Pick<CompanionSnapshot, 'player'>, d: Pick<DeviceSnapshot, 'position' | 'building' | 'floor'>): number {
+  const p = s.player;
+  const metres = distance(p.position, d.position);
+  if ((d.building ?? null) !== (p.building ?? null)) return metres + 15;
+  return d.building ? metres + 12 * Math.abs((d.floor ?? 0) - (p.floor ?? 0)) : metres;
+}
+
+/** Every camera on a network we control, nearest first (ones that are briefly off included). */
+export function nearestCameras(s: CompanionSnapshot): DeviceSnapshot[] {
+  return s.devices
+    .filter((d) => d.type === 'camera' && isOwned(s, d.zone))
+    .map((d) => ({ d, r: reach(s, d) }))
+    .sort((a, b) => a.r - b.r || a.d.id.localeCompare(b.d.id))
+    .map((x) => x.d);
+}
+
+/** The next (or previous) feed in an order fixed when the feed was opened, wrapping round. */
+export function stepCamera(order: readonly string[], current: string, dir: 1 | -1, s: CompanionSnapshot): string {
+  const live = order.filter((id) => id === current || s.devices.some((d) => d.id === id && isOwned(s, d.zone)));
+  const i = live.indexOf(current);
+  return live.length ? live[(i + dir + live.length) % live.length] : current;
 }
 
 export function distance(a: { x: number; z: number }, b: { x: number; z: number }): number {
@@ -357,6 +391,9 @@ export function reasonText(reason: string | undefined): string {
     'already-owned': 'Network already yours',
     'breach-failed': 'Breach failed: security logged it',
     aborted: 'Aborted',
+    paused: 'The game is paused',
+    cooldown: 'Not ready yet',
+    'no-answer': 'No answer from the laptop',
     'hack-expired': 'Too late: the operative moved off the camera',
     'invalid-prompt': 'Too late: the operative moved off the camera',
     'hack-failed': 'Hack failed: security logged it',

@@ -1,12 +1,11 @@
-/**
- * Kit (vision §6.3): what's placed out in the world with its trigger, and what's carried.
- * Firing a placed charge from here is the "two screens, one action" moment.
- */
+/** Kit: placed charges with their triggers on top, then what's carried. Tap an item to hold it. */
+import { useContext, useEffect, useState } from 'react';
 import type { CompanionSnapshot, ItemKind, MapSnapshot } from '../../shared/events';
-import { IconFlash, IconMap, ItemIcon } from '../icons';
-import { countLabel, ITEM_HINT, ITEM_SHORT } from '../itemMeta';
-import { CHARGE_ITEM, chargeKind, distance, placeLabel } from '../model';
-import { DeviceActions } from '../ui';
+import { buzz } from '../haptics';
+import { IconMap, ItemIcon } from '../icons';
+import { countLabel, ITEM_HINT } from '../itemMeta';
+import { carriedItems, distance, placeLabel } from '../model';
+import { Blocked, TriggerButton } from '../ui';
 import type { GhostlinkState } from '../useGhostlink';
 
 export function KitScreen({
@@ -20,84 +19,68 @@ export function KitScreen({
   state: CompanionSnapshot;
   onShowOnMap: (deviceId: string) => void;
 }) {
-  const placed = state.devices.filter((d) => d.type === 'charge');
+  const blocked = useContext(Blocked) !== null;
   const p = state.player;
-  const equip = (kind: ItemKind | null) => g.send({ type: 'EQUIP_ITEM', kind });
+  const placed = state.devices.filter((d) => d.type === 'charge');
+  const items = carriedItems(state);
+  // The tap shows at once; what is really held comes from the game.
+  const [asked, setAsked] = useState<{ kind: ItemKind | null } | null>(null);
+  useEffect(() => {
+    if (!asked) return;
+    if (asked.kind === p.equipped) {
+      setAsked(null);
+      return;
+    }
+    const id = window.setTimeout(() => setAsked(null), 1500);
+    return () => window.clearTimeout(id);
+  }, [asked, p.equipped]);
 
   return (
-    <div className="stack kit">
-      <section className="panel">
-        <header className="cam-group-head">
-          <div className="panel-title">PLACED</div>
-          <span className="chip ghost">{placed.length}</span>
-        </header>
-        {placed.length === 0 && <p className="lock-note">Nothing placed. Put down a noise-maker, EMP or C4 on the laptop, then fire it from here or the map.</p>}
-        {placed.map((d) => {
-          const kind = chargeKind(d);
-          return (
-            <article key={d.id} className={`placed ${kind ?? ''}`}>
-              <div className="placed-head">
-                <span className="kit-ico">{kind ? <ItemIcon kind={CHARGE_ITEM[kind]} /> : null}</span>
-                <div className="placed-text">
-                  <b>{d.name}</b>
-                  <small>
-                    {placeLabel(map, d)} · {Math.round(distance(d.position, p.position))} m away
-                  </small>
-                </div>
-                <button type="button" className="tool" aria-label={`Show ${d.name} on the map`} onClick={() => onShowOnMap(d.id)}>
-                  <IconMap />
-                </button>
-              </div>
-              {d.actions.length ? <DeviceActions g={g} device={d} big /> : <p className="lock-note">Can't fire it right now.</p>}
-            </article>
-          );
-        })}
-      </section>
-
-      <section className="panel">
-        <header className="cam-group-head">
-          <div className="panel-title">CARRIED</div>
-          <span className="chip">{p.equipped ? `HOLDING ${ITEM_SHORT[p.equipped]}` : 'HANDS FREE'}</span>
-        </header>
-        {p.inventory.length === 0 && <p className="lock-note">Nothing carried. Pick things up on the laptop.</p>}
-        <div className="kit-grid">
-          {p.inventory.map((item) => {
-            const held = p.equipped === item.kind;
-            const count = countLabel(item.kind, item.count);
-            return (
-              <button
-                key={item.kind}
-                type="button"
-                className={`kit-card ${held ? 'equipped' : ''} ${item.count === 0 ? 'empty' : ''}`}
-                aria-pressed={held}
-                onClick={() => equip(held ? null : item.kind)}
-              >
-                <span className="kit-ico">
-                  <ItemIcon kind={item.kind} />
-                </span>
-                <span className="kit-body">
-                  <span className="kit-name">
-                    {item.name}
-                    {count && <span className="kit-count">{count}</span>}
-                  </span>
-                  <span className="kit-hint">{ITEM_HINT[item.kind]}</span>
-                </span>
-                <span className="kit-eq">{held ? 'HELD' : 'EQUIP'}</span>
-              </button>
-            );
-          })}
-        </div>
-      </section>
-
-      <section className={`panel flash ${p.flashlight ? 'on' : ''}`}>
-        <div className="flash-row">
-          <IconFlash on={p.flashlight} />
-          <div>
-            <div className="panel-title">FLASHLIGHT</div>
-            <div>{p.flashlight ? 'On · you are easier to see' : 'Off · F on the laptop'}</div>
+    <div className="list">
+      {placed.length > 0 && <h2>Placed</h2>}
+      {placed.map((d) => (
+        <div key={d.id} className="placed">
+          <div className="placed-where">
+            <span>
+              {placeLabel(map, d)} · {Math.round(distance(d.position, p.position))} m
+            </span>
+            <button type="button" className="square" aria-label={`Show ${d.name} on the map`} onClick={() => onShowOnMap(d.id)}>
+              <IconMap />
+            </button>
           </div>
+          <TriggerButton g={g} state={state} d={d} />
         </div>
-      </section>
+      ))}
+      <h2>Carried</h2>
+      {items.length === 0 && <p className="note">Nothing carried.</p>}
+      {items.map((item) => {
+        const held = p.equipped === item.kind;
+        const waiting = asked !== null && (asked.kind === item.kind || (asked.kind === null && held));
+        return (
+          <button
+            key={item.kind}
+            type="button"
+            className={`row item ${held ? 'on' : ''} ${item.count === 0 ? 'empty' : ''}`}
+            aria-pressed={held}
+            disabled={blocked}
+            onClick={() => {
+              const kind = held ? null : item.kind;
+              buzz(12);
+              setAsked({ kind });
+              g.send({ type: 'EQUIP_ITEM', kind });
+            }}
+          >
+            <span className="row-icon">
+              <ItemIcon kind={item.kind} />
+            </span>
+            <span className="row-text">
+              <b>{item.name}</b>
+              <small>{waiting ? 'Sent' : held ? 'In your hand · tap to put away' : ITEM_HINT[item.kind]}</small>
+            </span>
+            <span className="row-end count">{countLabel(item.kind, item.count)}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }

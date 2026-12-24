@@ -6,9 +6,9 @@ const svg = {
   viewBox: '0 0 24 24',
   fill: 'none',
   stroke: 'currentColor',
-  strokeWidth: 1.7,
-  strokeLinecap: 'round' as const,
-  strokeLinejoin: 'round' as const,
+  strokeWidth: 1.8,
+  strokeLinecap: 'square' as const,
+  strokeLinejoin: 'miter' as const,
   'aria-hidden': true,
 };
 
@@ -27,15 +27,6 @@ export function IconCams() {
       <rect x="3" y="7" width="12" height="10" rx="1.5" />
       <path d="M15 10.5 21 7v10l-6-3.5" />
       <circle cx="7" cy="12" r="1.2" fill="currentColor" />
-    </svg>
-  );
-}
-
-export function IconIntel() {
-  return (
-    <svg {...svg}>
-      <path d="M7 4h8l4 4v12H7z" />
-      <path d="M15 4v4h4M9 12h6M9 16h4" />
     </svg>
   );
 }
@@ -66,12 +57,47 @@ export function IconLock({ size = 16 }: { size?: number }) {
   );
 }
 
-export function IconFollow({ on }: { on: boolean }) {
+export function IconFollow() {
   return (
-    <svg {...svg} width={20} height={20}>
-      <circle cx="12" cy="12" r="7" />
+    <svg {...svg} width={26} height={26}>
+      <circle cx="12" cy="12" r="6.5" />
       <path d="M12 2v4M12 18v4M2 12h4M18 12h4" />
-      {on && <circle cx="12" cy="12" r="2.5" fill="currentColor" />}
+      <circle cx="12" cy="12" r="2" fill="currentColor" />
+    </svg>
+  );
+}
+
+/** The whole map in a frame. */
+export function IconEstate() {
+  return (
+    <svg {...svg}>
+      <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />
+      <path d="M9.5 9.5h5v5h-5z" fill="currentColor" />
+    </svg>
+  );
+}
+
+export function IconPause() {
+  return (
+    <svg {...svg} width={28} height={28} strokeWidth={4}>
+      <path d="M8 6v12M16 6v12" />
+    </svg>
+  );
+}
+
+export function IconGuard() {
+  return (
+    <svg {...svg}>
+      <path d="M7 8h10l-1.5-3h-7zM8.5 8v3a3.5 3.5 0 0 0 7 0V8M4.5 21v-4l4-2.5h7l4 2.5v4" />
+    </svg>
+  );
+}
+
+export function IconExit() {
+  return (
+    <svg {...svg}>
+      <path d="M12 3l9 9-9 9-9-9z" />
+      <path d="M12 8.5v7M8.5 12h7" />
     </svg>
   );
 }
@@ -92,7 +118,7 @@ export function IconMinus() {
   );
 }
 
-export function IconClose({ size = 18 }: { size?: number }) {
+export function IconClose({ size = 24 }: { size?: number }) {
   return (
     <svg {...svg} width={size} height={size}>
       <path d="M6 6l12 12M18 6 6 18" />
@@ -100,18 +126,12 @@ export function IconClose({ size = 18 }: { size?: number }) {
   );
 }
 
-export function IconChevron({ dir }: { dir: 'left' | 'right' }) {
-  return (
-    <svg {...svg} width={20} height={20}>
-      <path d={dir === 'left' ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7'} />
-    </svg>
-  );
-}
+const CHEVRON = { left: 'M15 5l-7 7 7 7', right: 'M9 5l7 7-7 7', up: 'M5 15l7-7 7 7', down: 'M5 9l7 7 7-7' };
 
-export function IconFlash({ on }: { on: boolean }) {
+export function IconChevron({ dir }: { dir: keyof typeof CHEVRON }) {
   return (
-    <svg {...svg} className={on ? 'flash-on' : undefined}>
-      <path d="M9 3h6l-1 7h3l-7 11 1.5-8H8z" />
+    <svg {...svg}>
+      <path d={CHEVRON[dir]} />
     </svg>
   );
 }
@@ -227,6 +247,19 @@ export function ItemIcon({ kind }: { kind: ItemKind }) {
         <svg {...svg}>
           <rect x="4" y="7" width="16" height="11" rx="1" />
           <path d="M8 7v11M12 7v11M16 7v11M18 4l-2 3" />
+        </svg>
+      );
+    case 'smoke':
+      return (
+        <svg {...svg}>
+          <path d="M8 21V11h6v10zM9.5 11V8h3v3M12.5 8h3" />
+          <path d="M17 13c3 0 3-3 1-4 1-3-3-5-5-3-1-3-6-2-6 1-3 0-3 4-1 5" />
+        </svg>
+      );
+    case 'medkit':
+      return (
+        <svg {...svg}>
+          <path d="M4 7h16v12H4zM9 7V4h6v3M12 10v6M9 13h6" />
         </svg>
       );
     default:

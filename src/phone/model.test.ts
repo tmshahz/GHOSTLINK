@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import type { CompanionSnapshot, DeviceSnapshot, MapSnapshot } from '../shared/events';
 import {
   actionLabel,
+  blastRisk,
   buildingAt,
   buildingById,
   cameraGroups,
   cameraListName,
+  carriedItems,
   chargeKind,
   defaultFloor,
   floorName,
@@ -13,11 +15,11 @@ import {
   floorsTopDown,
   formatMissionTime,
   guardLabel,
-  needsConfirm,
+  nearestCameras,
   onLayer,
   placeLabel,
   reasonText,
-  watchableCameras,
+  stepCamera,
 } from './model';
 import { MockSession } from './mock/session';
 import { latestState, run } from './mock/testUtil';
@@ -61,8 +63,6 @@ describe('phone model helpers', () => {
     expect(guardLabel('g7')).toBe('G-07');
     expect(guardLabel('guard-12')).toBe('G-12');
     expect(guardLabel('colonel')).toBe('COLONEL');
-    expect(needsConfirm('detonate')).toBe(true);
-    expect(needsConfirm('trigger')).toBe(false);
     const light: DeviceSnapshot = { ...charge(['toggle'], { on: true }), type: 'light' };
     expect(actionLabel(light, 'toggle')).toBe('Kill light');
     expect(actionLabel({ ...light, state: { on: false } }, 'toggle')).toBe('Light on');
@@ -83,7 +83,7 @@ describe('phone model helpers', () => {
     expect(groups.slice(1).every((g) => !g.owned)).toBe(true);
     const main = groups.find((g) => g.zone === 'main')!;
     expect(main.floors.map((f) => f.floor)).toEqual([2, 1, 0]);
-    expect(watchableCameras(map, state).every((c) => c.zone === 'exterior')).toBe(true);
+    expect(nearestCameras(state).every((c) => c.zone === 'exterior')).toBe(true);
 
     const inside: CompanionSnapshot = {
       ...state,
@@ -94,7 +94,7 @@ describe('phone model helpers', () => {
     const again = cameraGroups(map, inside);
     expect(again[0]).toMatchObject({ zone: 'warehouse', owned: true });
     expect(again[1].zone).toBe('exterior');
-    expect(watchableCameras(map, inside)[0].zone).toBe('warehouse');
+    expect(new Set(nearestCameras(inside).map((c) => c.zone))).toEqual(new Set(['exterior', 'warehouse']));
   });
 
   it('splits outdoor cameras into the open grounds and the ring around each building', () => {
@@ -142,5 +142,36 @@ describe('phone model helpers', () => {
     expect(reasonText('no-access')).toMatch(/not yours/);
     expect(reasonText('some-new-reason')).toBe('some new reason');
     expect(reasonText(undefined)).toBe('Rejected');
+  });
+
+  it('steps through cameras nearest first, wrapping, without reshuffling as the operative moves', () => {
+    const { state } = world();
+    const order = nearestCameras(state).map((c) => c.id);
+    const d = nearestCameras(state).map((c) => Math.hypot(c.position.x - state.player.position.x, c.position.z - state.player.position.z));
+    expect(order.length).toBeGreaterThan(3);
+    expect(d[0]).toBeLessThanOrEqual(d[order.length - 1]);
+    const moved = { ...state, player: { ...state.player, position: { x: 1, z: 1 } } };
+    expect(stepCamera(order, order[0], 1, moved)).toBe(order[1]);
+    expect(stepCamera(order, order[0], -1, state)).toBe(order[order.length - 1]);
+    expect(stepCamera(order, order[order.length - 1], 1, state)).toBe(order[0]);
+    // A network that is lost drops out of the round.
+    expect(stepCamera(order, order[0], 1, { ...state, zones: [] })).toBe(order[0]);
+  });
+
+  it('asks twice only for C4 that would catch the operative', () => {
+    const { state } = world();
+    const at = state.player.position;
+    const outside = { player: { ...state.player, building: null, floor: 0 } };
+    const c4 = { ...charge(['detonate'], { kind: 'c4' }), position: { x: at.x + 5, z: at.z } };
+    expect(blastRisk(outside, c4)).toBe(true);
+    expect(blastRisk(outside, { ...c4, position: { x: at.x + 20, z: at.z } })).toBe(false);
+    expect(blastRisk(outside, { ...c4, building: 'main', floor: 1 })).toBe(false);
+    expect(blastRisk(outside, { ...c4, actions: ['trigger'], state: { kind: 'emp' } })).toBe(false);
+  });
+
+  it('lists smoke but never medkits or loose ammo in the kit', () => {
+    const { state } = world();
+    const inventory = (['smoke', 'medkit', 'tranq-darts', 'pistol-ammo', 'c4'] as const).map((kind) => ({ kind, name: kind, count: 1 }));
+    expect(carriedItems({ player: { ...state.player, inventory } }).map((i) => i.kind)).toEqual(['smoke', 'c4']);
   });
 });
