@@ -145,6 +145,9 @@ it('disables only one controlled camera for six seconds then cools for four', ()
   run(s);
   expect(s.deviceActions('cam0')).toEqual(['watch']);
   expect(s.requestDeviceAction('cam1', 'disable').reason).toBe('cooldown');
+  const online = s.devices.cameras.find((c) => c.def.id === 'cam0')!;
+  online.mode = 'disabled';
+  online.modeUntil = s.time + 25;
   run(s, 240);
   expect(s.deviceActions('cam1')).toContain('disable');
   expect(s.trace).toBe(0);

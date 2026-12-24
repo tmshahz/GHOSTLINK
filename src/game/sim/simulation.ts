@@ -112,9 +112,10 @@ export class Simulation {
   score = 0;
   private credited = new Set<string>();
   private remote?: CameraRuntime;
+  private remoteReadyAt = 0;
   get remoteHackReadyIn() {
-    if (!this.remote) return 0;
-    const left = this.remote.modeUntil + REMOTE_HACK_COOLDOWN - this.time;
+    const ready = this.remote ? this.remote.modeUntil + REMOTE_HACK_COOLDOWN : this.remoteReadyAt;
+    const left = ready - this.time;
     return left < 1e-7 ? 0 : left;
   }
   readonly world: World;
@@ -195,6 +196,7 @@ export class Simulation {
     this.holds.clear();
     this.disconnect();
     this.remote = undefined;
+    this.remoteReadyAt = 0;
     const fresh = new Simulation(this.level);
     this.world.reset(fresh.world);
     this.devices.byId.forEach((device, id) => {
@@ -991,6 +993,11 @@ export class Simulation {
     for (const c of this.devices.cameras) {
       if (c.mode !== 'online' && this.time + 1e-7 >= c.modeUntil) c.mode = 'online';
       if (c.mode === 'online') {
+        // An EMP may prolong the original outage. A later close-range hack is independent.
+        if (c === this.remote) {
+          this.remoteReadyAt = c.modeUntil + REMOTE_HACK_COOLDOWN;
+          this.remote = undefined;
+        }
         c.facing = c.def.facing + c.def.sweep * Math.sin((this.time / c.def.sweepPeriod) * Math.PI * 2);
       }
     }
