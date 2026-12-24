@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CompanionSnapshot, GameToCompanionEvent } from '../shared/events';
-import { EMPTY_LINK, reduceLink, type LinkData } from './linkState';
+import { EMPTY_LINK, reduceLink, shouldRewatch, type LinkData } from './linkState';
 import { MockSession } from './mock/session';
 import { latestState, run } from './mock/testUtil';
 
@@ -52,17 +52,28 @@ describe('reduceLink', () => {
     expect(d.frame).toBeNull();
   });
 
-  it('stops watching when the camera is no longer watchable, and a new MAP keeps the choice', () => {
+  it('keeps the feed open while its camera is off, and asks for it again when it is back', () => {
+    let { d, state } = linked();
+    d = reduceLink(d, { type: 'LOCAL_WATCH', cameraId: 'cam-dock' });
+    const off: CompanionSnapshot = {
+      ...state,
+      devices: state.devices.map((x) => (x.id === 'cam-dock' ? { ...x, actions: [], state: { mode: 'disabled', secondsLeft: 6 } } : x)),
+    };
+    d = reduceLink(d, { type: 'SESSION_STATE', state: off });
+    expect(d.watching).toBe('cam-dock');
+    expect(shouldRewatch(d.watching, state, off)).toBe(false);
+    expect(shouldRewatch(d.watching, off, state)).toBe(true);
+    expect(shouldRewatch(d.watching, state, state)).toBe(false);
+    expect(shouldRewatch(null, off, state)).toBe(false);
+  });
+
+  it('closes the feed when its network is lost, and a new MAP keeps the choice', () => {
     let { d, state } = linked();
     d = reduceLink(d, { type: 'LOCAL_WATCH', cameraId: 'cam-dock' });
     d = reduceLink(d, { type: 'MAP', map: d.map! });
     expect(d.watching).toBe('cam-dock');
     expect(d.state).toBeNull();
-    const locked: CompanionSnapshot = {
-      ...state,
-      devices: state.devices.map((x) => (x.id === 'cam-dock' ? { ...x, actions: [] } : x)),
-    };
-    d = reduceLink(d, { type: 'SESSION_STATE', state: locked });
+    d = reduceLink(d, { type: 'SESSION_STATE', state: { ...state, zones: [] } });
     expect(d.watching).toBeNull();
   });
 

@@ -75,6 +75,15 @@ export type LocalAction =
   | { type: 'LOCAL_CLEAR_PROMPT'; hackId?: string }
   | { type: 'LOCAL_RESET' };
 
+function canWatch(s: CompanionSnapshot | null, id: string): boolean {
+  return s?.devices.find((x) => x.id === id)?.actions.includes('watch') ?? false;
+}
+
+/** The game drops a feed when its camera goes dark. True when that camera is back, so ask again. */
+export function shouldRewatch(watching: string | null, before: CompanionSnapshot | null, now: CompanionSnapshot): boolean {
+  return watching !== null && before !== null && !canWatch(before, watching) && canWatch(now, watching);
+}
+
 const MAX_RESULTS = 24;
 const MAX_COMMS = 200;
 
@@ -85,10 +94,11 @@ export function reduceLink(d: LinkData, e: GameToCompanionEvent | LocalAction, n
       return { ...EMPTY_LINK, map: e.map, watching: d.watching };
     case 'SESSION_STATE': {
       const next: LinkData = { ...d, state: e.state };
-      // Stop showing a feed whose camera is no longer watchable.
+      // A camera that is only switched off (or a paused game) keeps its feed open: it comes back
+      // by itself. Close the feed only when the camera or its network is really gone.
       if (d.watching) {
         const cam = e.state.devices.find((x) => x.id === d.watching);
-        if (!cam || !cam.actions.includes('watch')) {
+        if (!cam || !e.state.zones.includes(cam.zone)) {
           next.watching = null;
           next.frame = null;
         }
