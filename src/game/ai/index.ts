@@ -314,7 +314,7 @@ class Guard {
       height: vision.eyeHeight,
       facing: g.facing,
       fov: g.visionFov,
-      range: g.mood === 'alert' ? c.range : g.visionRange,
+      range: g.mood === 'alert' ? (this.visible ? c.range : c.reacquire) : g.visionRange,
       flashlight: g.flashlightOn,
       alertness: g.mood === 'patrol' || g.mood === 'returning' ? 1 : vision.focused,
     };

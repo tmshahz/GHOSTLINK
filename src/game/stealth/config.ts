@@ -5,6 +5,7 @@ export const combat = {
   meleeDelay: 1.5,
   blast: 3,
   range: 18,
+  reacquire: 16, // After losing the trail, close the gap before committing to a fresh aim.
   windup: 0.8,
   interval: 1.2,
   shooters: 2,

@@ -134,6 +134,22 @@ it('loses sight, searches the last fix, then clears with no residual marker', ()
   expect(s.guards.lastKnown).toBeNull();
   expect(s.guards.threat).toEqual({ phase: 'clear', remaining: 0 });
 });
+it('does not reacquire every frame when a target moves along the edge of pursuit range', () => {
+  const s = setup();
+  const g = s.guards.guards[0];
+  g.position = at(4, 18);
+  g.suspicion = 1;
+  s.player.position = at(9, 18);
+  run(s);
+  expect(s.guards.threat.phase).toBe('alert');
+  s.player.position = at(23, 18);
+  run(s);
+  s.player.position = at(22, 18);
+  run(s, 15);
+  expect(s.guards.threat.phase).toBe('evasion');
+  run(s, 25);
+  expect(s.guards.threat.phase).toBe('alert');
+});
 it('disables only one controlled camera for six seconds then cools for four', () => {
   const s = new Simulation({ ...testMap, guards: [] });
   s.start();
