@@ -266,11 +266,13 @@ export function drawMap(ctx: CanvasRenderingContext2D, size: Size, view: View, l
 
   if (scene.ghost) {
     const [x, y] = S(scene.ghost.position);
-    ctx.globalAlpha = scene.ghost.alpha;
-    figure(ctx, x, y, t);
-    const other = elsewhere(scene.ghost.position, scene.ghost.floor);
-    label(ctx, `THEY LAST SAW YOU HERE${other === null ? '' : ` · ${floorShort(other)}`}`, Math.max(76, Math.min(size.w - 76, x)), y + 27, C.amber);
-    ctx.globalAlpha = 1;
+    if (onScreen(x, y)) {
+      ctx.globalAlpha = scene.ghost.alpha;
+      figure(ctx, x, y, t);
+      const other = elsewhere(scene.ghost.position, scene.ghost.floor);
+      label(ctx, `THEY LAST SAW YOU HERE${other === null ? '' : ` · ${floorShort(other)}`}`, Math.max(76, Math.min(size.w - 76, x)), y + 27, C.amber);
+      ctx.globalAlpha = 1;
+    }
     if (scene.ghost.alpha === 1) spots.push({ target: { kind: 'ghost' }, x, y });
   }
 
@@ -395,9 +397,9 @@ function drawDevice(ctx: CanvasRenderingContext2D, d: DeviceSnapshot, owned: boo
   }
   if (d.type === 'door') {
     const locked = Boolean(d.state.locked);
-    ctx.fillStyle = locked ? C.amber : C.ink;
+    ctx.fillStyle = locked ? mine : C.ink;
     ctx.fillRect(-9, -4, 18, 13);
-    ctx.strokeStyle = locked ? C.amber : mine;
+    ctx.strokeStyle = mine;
     ctx.strokeRect(-9, -4, 18, 13);
     // The shackle: closed when locked, swung open when not.
     ctx.beginPath();

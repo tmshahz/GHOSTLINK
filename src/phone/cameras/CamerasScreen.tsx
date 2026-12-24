@@ -45,7 +45,7 @@ export function CamerasScreen({
       </span>
       <span className="row-text">
         <b>{name}</b>
-        <small>{place}</small>
+        {place !== 'Outdoors' && <small>{place}</small>}
       </span>
       <span className="row-end">{cameraOnline(c) ? `${Math.round(distance(c.position, me))} m` : deviceStatus(c)}</span>
     </button>

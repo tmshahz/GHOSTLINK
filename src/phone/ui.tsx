@@ -213,14 +213,25 @@ export interface Notice {
   text: ReactNode;
 }
 
+/** A notice stays at least this long before the next one; ones that would wait too long are dropped
+ *  (radio lines are all in Comms). */
+const READ_MS = 2000;
+const MAX_WAIT_MS = 4000;
+
 /** The latest short notice. It shows inside the status strip, so it never covers a control. */
 export function useNotice() {
   const [notice, setNotice] = useState<Notice | null>(null);
   const seq = useRef(0);
+  const freeAt = useRef(0);
   const push = useRef((tone: Notice['tone'], text: ReactNode, ms = 3200) => {
+    // Give each notice time to be read: radio chatter must not wipe out "Warehouse is yours".
+    const now = Date.now();
+    const at = Math.max(now, freeAt.current);
+    if (at - now > MAX_WAIT_MS) return;
+    freeAt.current = at + READ_MS;
     const id = ++seq.current;
-    setNotice({ id, tone, text });
-    window.setTimeout(() => setNotice((n) => (n?.id === id ? null : n)), ms);
+    window.setTimeout(() => setNotice({ id, tone, text }), at - now);
+    window.setTimeout(() => setNotice((n) => (n?.id === id ? null : n)), at - now + ms);
   }).current;
   return { notice, push };
 }
