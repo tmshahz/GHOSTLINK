@@ -40,3 +40,6 @@ Append-only. Add lines with `npm run log -- <agent> <task> "<message>"`. Newest 
 | 2026-12-24 02:01 | gemini | 013 | done, ready for review |
 | 2026-12-24 02:51 | claude | 013 | reviewed and merged gemini/013-visual-overhaul into main |
 | 2026-12-24 04:45 | claude | 014 | cards 014 (Codex, game) and 015 (Claude, phone) ready; contract fields added |
+| 2026-12-24 04:47 | codex | 014 | started directly on main, game lane and port 5181 |
+| 2026-12-24 04:47 | claude | 015 | started directly on main, phone lane and port 5182 |
+| 2026-12-24 05:23 | claude | 015 | done: phone v3 on main (map that stays put, feeds over the map, remote camera hack, new breach, status strip, new look); 209 tests, typecheck, build passed; paired with the real game; needs a try on a real phone |
