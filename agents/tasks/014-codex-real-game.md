@@ -1,6 +1,8 @@
 # 014 · Codex: make it a proper game
 
-> **Paste this** into Codex with model **GPT-6.3-Astra** (high), working in the local GhostLink folder, not a worktree:
+> **DONE on 2026-12-24. Do not start or resume this task.** Codex built stages A to E and ran out of usage while testing. Claude Code finished, tested and committed the rest on `main`. If you are Codex and your session has resumed: stop here, change nothing, and tell the owner it is finished. Details: [report](../reports/014-codex-real-game.md). New work needs a new card.
+
+> *(Old prompt, already used.)* **Paste this** into Codex with model **GPT-6.3-Astra** (high), working in the local GhostLink folder, not a worktree:
 > ```text
 > Read AGENTS.md, then do agents/tasks/014-codex-real-game.md from start to finish. Work directly on main in this folder: no new branch, no worktree, no new folders. Another agent is working in src/phone at the same time, so follow the card's shared-folder rules exactly. Log start and finish with npm run log, and write your report to agents/reports/014-codex-real-game.md.
 > ```

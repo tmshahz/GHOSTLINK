@@ -16,7 +16,7 @@
 | 011 | [Ghostlink phone v2](tasks/011-claude-phone-v2.md) | Claude Code · Opus 5.5 | merged | `claude/011-phone-v2` | `src/phone/**`, `phone.html`, `src/shared/**`, `server/**` | 2026-12-20 | 2026-12-20 · [report](reports/011-claude-phone-v2.md) |
 | 012 | Review of 007–011 | Claude Code · Opus 5.5 | merged | `review/merge-007-011` | `agents/**`, phone and contract integration | 2026-12-20 | 2026-12-20 · [report](reports/012-claude-review-007-011.md) |
 | 013 | Visual overhaul: lighting, surfaces, flashlights, characters (prompt given in chat, no card) | Grok Build · Gemini 4 Neon | merged | `gemini/013-visual-overhaul` | `src/game/render/**` | 2026-12-24 | 2026-12-24 · [report](reports/013-gemini-visual-overhaul.md) |
-| 014 | [Make it a proper game: rules, menus, HUD, buildings, polish, characters](tasks/014-codex-real-game.md) | Codex · GPT-6.3-Astra (high) | ready | `main` (in place) | `src/game/**`, `index.html`, `scripts/render-map.mjs`, `docs/maps/**` | 2026-12-24 | |
-| 015 | [Rebuild the phone](tasks/015-claude-phone-v3.md) | Claude Code · Opus | ready | `main` (in place) | `src/phone/**`, `phone.html` | 2026-12-24 | |
+| 014 | [Make it a proper game: rules, menus, HUD, buildings, polish, characters](tasks/014-codex-real-game.md) | Codex · GPT-6.3-Astra (high), finished by Claude Code · Opus 5.6 | done | `main` (in place) | `src/game/**`, `index.html`, `scripts/render-map.mjs`, `docs/maps/**` | 2026-12-24 | 2026-12-24 · [report](reports/014-codex-real-game.md) |
+| 015 | [Rebuild the phone](tasks/015-claude-phone-v3.md) | Claude Code · Opus | done | `main` (in place) | `src/phone/**`, `phone.html` | 2026-12-24 | 2026-12-24 · [report](reports/015-claude-phone-v3.md) |
 
-**Now:** 014 and 015 run at the same time in the one GhostLink folder, on `main`, with no branches or worktrees (owner's choice). No shared files. The contract fields they share are already in `src/shared/events.ts`.
+**Now:** 014 and 015 are both done and on `main`. Nobody should pick them up again. Next: the owner playtests game and phone together, and the notes become new cards.

@@ -42,7 +42,7 @@ src/game/
   ui/overlay.ts                  minimal desktop DOM (pairing, prompts, subtitles, end screens)
 src/phone/                       React companion
   useGhostlink.ts                the only phone code that talks to the relay
-  hacking/SignalWeave.tsx        the hacking minigame (fixed props interface)
+  hacking/Breach.tsx             the breach minigame (fixed props interface)
 agents/                          task board, task cards, reports, timeline (see agents/README.md)
 ```
 
@@ -67,7 +67,7 @@ Several agents work in parallel. **Only edit files in your lane.** Your task car
 | Close-up character and prop models | Grok (Cursor) | `src/game/render/models/**` |
 | Phone companion + hack minigames, contract, relay, agent workspace, docs | Claude Code | `src/phone/**`, `phone.html`, `src/shared/**`, `server/**`, `agents/**`, `docs/**`, `scripts/**` |
 
-For task 014 (from 2026-12-24) Codex also owns `src/game/render/models/**`. Tasks 014 and 015 run directly on `main` in this folder, with no branches or worktrees; their cards have the rules.
+**Tasks 014 and 015 are finished (2026-12-24). Do not start or resume either one,** even if an old session or prompt tells you to; see `agents/BOARD.md`.
 
 The plan for Level 1 is `docs/vision-v2.md`. Changes to `src/shared/events.ts` (the contract) go through Claude Code. Codex may add **optional** fields there when it truly needs them, and must list each one in its report. Claude Code merges every branch into `main`.
 

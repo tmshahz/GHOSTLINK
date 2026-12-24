@@ -84,7 +84,7 @@ It needs no instructions, works with one thumb, and a mistake costs time instead
 None in `src/game`, `src/shared`, `server` or `docs`. No contract changes needed.
 
 ## Unsure about / follow-ups
-For Codex:
+**Update, 2026-12-24:** the `SignalWeave` stand-in is gone and the feeds are brighter; see report 014. The original notes for Codex:
 - `src/game/ui/desktopLink.tsx` still imports `SignalWeave`. I left `src/phone/hacking/SignalWeave.tsx` as a one-line alias to the new breach. Once that import points at `Breach`, delete the alias.
 - Several outdoor feeds are close to black (Main drive, Freight road), so guards are hard to spot and tag. A brighter feed picture would help.
 - "Seawall, centre gate" showed a large dark-blue shape in the middle of the picture in one run (visible in `real-game.jpg`).
