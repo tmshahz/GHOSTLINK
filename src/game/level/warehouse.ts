@@ -76,7 +76,7 @@ export const warehouse: EstatePlan = {
           '====#....       ............GGGGG..W====',
           '====#....       ............G...G..W====',
           '====#....       ....^.......D...G..W====',
-          '====#....       ............G..^G..#====',
+          '====#....       ............G...G.^#====',
           '====#...................CC..GGGGG..#====',
           '====#..............................#====',
           '====#..............................#====',
@@ -99,7 +99,7 @@ export const warehouse: EstatePlan = {
     { kind: 'window', from: { x: 29.5, z: 110.5, floor: 0 }, to: { x: 31.5, z: 110.5, floor: 0 } },
     { kind: 'climb', from: { x: 59.5, z: 129.5, floor: 0 }, to: { x: 59.5, z: 127.5, floor: 1 } },
     { kind: 'stairs', from: { x: 50.5, z: 123.5, floor: 0 }, to: { x: 50.5, z: 119.5, floor: 1 } },
-    { kind: 'ladder', from: { x: 61.5, z: 120.5, floor: 0 }, to: { x: 61.5, z: 120.5, floor: 1 } },
+    { kind: 'ladder', from: { x: 64.5, z: 120.5, floor: 0 }, to: { x: 64.5, z: 120.5, floor: 1 } },
   ],
   devices: [
     {

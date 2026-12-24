@@ -205,3 +205,15 @@ it('can reach every objective, device, pickup and landing from extraction after 
     expect(seen.has(key(p)), key(p)).toBe(true);
   expect(new Set(estate.devices.map((d) => d.id)).size).toBe(estate.devices.length);
 });
+
+it('keeps the cage sealed even from the ladder and terrace until the gate opens', () => {
+  const s = new Simulation(estate);
+  const prisoner = estate.targets!.prisoner;
+  const gate = s.operation!.cage!;
+  const routes = new Pathfinder(s.world.width, s.world.height);
+  for (const link of s.world.links.filter(l => floorOf(l.to) === 1 && s.world.interiorAt(l.to)?.id === 'warehouse')) {
+    expect(routes.find(s.world, link.to, prisoner), link.kind).toBeNull();
+  }
+  s.world.setDoorLocked(gate.def.position, false);
+  expect(routes.find(s.world, at(50, 119, 1), prisoner)).not.toBeNull();
+});
