@@ -210,8 +210,10 @@ it('keeps the cage sealed even from the ladder and terrace until the gate opens'
   const s = new Simulation(estate);
   const prisoner = estate.targets!.prisoner;
   const gate = s.operation!.cage!;
+  expect(s.world.hasLineOfSight(at(55, 119, 1), prisoner)).toBe(true);
+  expect(s.lightAt(at(55, 119, 1))).toBeGreaterThan(estate.ambient.indoor);
   const routes = new Pathfinder(s.world.width, s.world.height);
-  for (const link of s.world.links.filter(l => floorOf(l.to) === 1 && s.world.interiorAt(l.to)?.id === 'warehouse')) {
+  for (const link of s.world.links.filter((l) => floorOf(l.to) === 1 && s.world.interiorAt(l.to)?.id === 'warehouse')) {
     expect(routes.find(s.world, link.to, prisoner), link.kind).toBeNull();
   }
   s.world.setDoorLocked(gate.def.position, false);

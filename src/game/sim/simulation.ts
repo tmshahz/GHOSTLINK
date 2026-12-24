@@ -183,12 +183,14 @@ export class Simulation {
   }
 
   private holds = new Set<string>();
+  private releaseOnResume = false;
   get paused() {
     return this.holds.size > 0;
   }
   hold(reason: string, on: boolean) {
     if (on && this.mission.status === 'active') this.holds.add(reason);
     else this.holds.delete(reason);
+    if (!this.paused && this.releaseOnResume) this.setUplink(false);
   }
 
   // Keep the renderer’s device bindings, callbacks and relay room alive.
@@ -337,6 +339,13 @@ export class Simulation {
 
   setUplink(on: boolean): void {
     if (this.mission.status !== 'active') return;
+    // A phone can finish or disconnect during a hold. Leave the frozen snapshot
+    // unchanged and release on the last resume, even if the peer has gone away.
+    if (this.paused) {
+      if (!on) this.releaseOnResume = true;
+      return;
+    }
+    this.releaseOnResume = false;
     this.player.uplink = on;
     if (!on) this.challenge = undefined;
   }

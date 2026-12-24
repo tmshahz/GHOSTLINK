@@ -13,6 +13,8 @@ export interface LineOfSightOptions {
   lowCoverBlocks?: boolean;
 }
 
+const LOCKED_GATE: TileInfo = { ...LOCKED_DOOR, blocksSight: false, height: 2.5 };
+
 export class World {
   readonly width: number;
   readonly height: number;
@@ -88,7 +90,12 @@ export class World {
   setDoorLocked(p: Point, locked: boolean): void {
     const grid = this.grids.get(floorOf(p))!;
     const i = Math.floor(p.z) * this.width + Math.floor(p.x);
-    const tile = locked ? LOCKED_DOOR : tileInfo('D');
+    const barred =
+      this.level.targets &&
+      this.level.devices.some(
+        (d) => d.id === 'warehouse-cage' && sameFloor(d.position, p) && d.position.x === p.x && d.position.z === p.z,
+      );
+    const tile = !locked ? tileInfo('D') : barred ? LOCKED_GATE : LOCKED_DOOR;
     if (grid[i] !== tile) this.revision++;
     grid[i] = tile;
   }

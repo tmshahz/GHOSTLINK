@@ -88,3 +88,17 @@ it('holds simulation and rejects requests while streaming, preserving the channe
   bridge.reset();
   expect(sim.devices.cameras[0].mode).toBe('online');
 });
+
+it('defers a phone release until the last hold ends', () => {
+  const { sim } = connect();
+  peer.onData!({ type: 'PHONE_ENGAGED', mode: 'hack' });
+  sim.hold('menu', true);
+  sim.hold('other', true);
+  const frozen = sim.snapshot();
+  peer.onData!({ type: 'PHONE_RELEASED' });
+  sim.hold('menu', false);
+  expect(sim.snapshot()).toEqual(frozen);
+  sim.hold('other', false);
+  expect(sim.player.uplink).toBe(false);
+  expect(sim.timeScale).toBe(1);
+});

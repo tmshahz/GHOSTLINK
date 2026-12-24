@@ -100,6 +100,7 @@ export class DevicesView {
   reduced = false;
   readonly group = new THREE.Group();
   private slots: LampSlot[] = [];
+  private heads = new Map<Point, THREE.Group>();
   private lampVisuals: LampVisual[] = [];
   private updates: ((focus: Point) => void)[] = [];
   private desired = new Set<LightRuntime>();
@@ -233,6 +234,7 @@ export class DevicesView {
     for (const c of sim.devices.cameras) {
       const { position: p, height } = c.def;
       const head = new THREE.Group();
+      this.heads.set(p, head);
       const body = createProp('security-camera', { width: 0.62, height: 2.55, depth: 0.34 });
       body.position.set(-0.2, -2.22, 0);
       const indicator = new THREE.Mesh(box, offMat);
@@ -293,6 +295,7 @@ export class DevicesView {
       frame.add(panel, signal);
       this.group.add(frame);
       this.updates.push(() => {
+        if (sim.time < lastTime) open = door.locked ? 0 : 1;
         const step = Math.max(0, sim.time - lastTime) * 3;
         lastTime = sim.time;
         open =
@@ -338,8 +341,13 @@ export class DevicesView {
 
   /** Temporarily configure lights around a security camera without disturbing desktop fade state. */
   renderFeedLights(focus: Point) {
+    const housing = this.heads.get(focus);
+    const visible = housing?.visible;
+    if (housing) housing.visible = false;
     const saved = this.slots.map((s) => ({
       pos: s.light.position.clone(),
+      peak: s.peakIntensity,
+      decay: s.light.decay,
       tgt: s.target.position.clone(),
       color: s.light.color.clone(),
       intensity: s.light.intensity,
@@ -361,8 +369,11 @@ export class DevicesView {
       slot.light.intensity = slot.peakIntensity;
     });
     return () => {
+      if (housing) housing.visible = !!visible;
       this.slots.forEach((slot, i) => {
         const s = saved[i];
+        slot.peakIntensity = s.peak;
+        slot.light.decay = s.decay;
         slot.light.position.copy(s.pos);
         slot.target.position.copy(s.tgt);
         slot.target.updateMatrixWorld();

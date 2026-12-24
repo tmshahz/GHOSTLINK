@@ -174,9 +174,9 @@ export class GameView {
     this.post?.resize(innerWidth, innerHeight);
   }
 
-  private applyEnvironment(indoorAmount: number) {
-    // Outdoors: faint cold moon + dark blue night sky. Indoors: zero moon leak, near-black ambient.
-    this.hemi.intensity = THREE.MathUtils.lerp(0.32, 0.055, indoorAmount);
+  private applyEnvironment(indoorAmount: number, basement = false) {
+    // Cool bounce keeps unlit cover readable without direct moonlight inside.
+    this.hemi.intensity = THREE.MathUtils.lerp(0.32, basement ? 0.085 : 0.56, indoorAmount);
     this.moon.intensity = THREE.MathUtils.lerp(0.42, 0.0, indoorAmount);
     (this.scene.background as THREE.Color).copy(BG_OUTDOOR).lerp(BG_INDOOR, indoorAmount);
     this.fog.color.copy(FOG_OUTDOOR).lerp(FOG_INDOOR, indoorAmount);
@@ -282,7 +282,7 @@ export class GameView {
     const p = this.sim.player;
     const indoor = this.sim.world.isIndoor(p.position) ? 1 : 0;
     this.indoorBlend += (indoor - this.indoorBlend) * Math.min(1, dt * 6);
-    this.applyEnvironment(this.indoorBlend);
+    this.applyEnvironment(this.indoorBlend, elevation(p.position) < 0);
     const flash = this.reduced ? 0 : lightning(this.sim.time) * (1 - this.indoorBlend);
     this.moon.intensity += flash * 6;
     this.hemi.intensity += flash * 1.4;

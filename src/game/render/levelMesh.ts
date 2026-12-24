@@ -278,7 +278,8 @@ export class LevelMesh {
           } else if (c === 'v') {
             this.box(cx, y + 2, cz, w, 2.4, 1, 0x283644, 'metal', true);
             this.box(cx, y + 0.81, cz, w + 0.03, 0.05, 1.03, 0x359e90, 'lit', false);
-          } else if (tile.height) {
+          } else if (tile.height && c !== 'D') {
+            // DevicesView owns each sliding door, even if it starts locked.
             const casts = tile.blocksSight || c === 'W';
             const surf = solidSurfaceFor(c);
             this.box(
@@ -355,16 +356,42 @@ export class LevelMesh {
         y = elevation(from);
       for (const p of [from, to]) this.box(p.x, elevation(p) + 0.02, p.z, 0.84, 0.03, 0.84, 0x1e6b78, 'lit', false);
       if (kind === 'stairs') {
+        const grand = world.interiorAt(from)?.id === 'house';
+        const run = to.z - z;
+        if (grand)
+          for (const side of [-1, 1]) {
+            const rail = new THREE.Mesh(
+              new THREE.BoxGeometry(0.08, 0.07, Math.hypot(STOREY, run)),
+              new THREE.MeshStandardMaterial({ color: 0xbc9359, metalness: 0.38, roughness: 0.35 }),
+            );
+            rail.position.set(x + side * 1.82, y + STOREY / 2 + 0.91, z + run / 2);
+            rail.rotation.x = -Math.atan(STOREY / run);
+            this.group.add(rail);
+            for (let i = 0; i <= 6; i++)
+              this.box(
+                x + side * 1.82,
+                y + (i * STOREY) / 6 + 0.45,
+                z + (i * run) / 6,
+                0.065,
+                0.91,
+                0.065,
+                0x92683e,
+                'metal',
+                false,
+              );
+          }
         for (let i = 0; i < 12; i++) {
           const t = (i + 1) / 12;
+          if (grand)
+            this.box(x, y + t * STOREY - 0.022, z + run * t + 0.19, 3.82, 0.044, 0.06, 0xb39155, 'metal', false);
           this.box(
             x + (to.x - x) * t,
             y + t * STOREY - 0.14,
             z + (to.z - z) * t,
-            to.x === x ? (world.interiorAt(from)?.id === 'house' ? 3.8 : 1.35) : 0.32,
+            to.x === x ? (grand ? 3.8 : 1.35) : 0.32,
             0.28,
             to.z === z ? 0.96 : Math.abs(to.z - z) / 12 + 0.05,
-            i % 2 ? 0x566675 : 0x415263,
+            grand ? 0xb9aa93 : i % 2 ? 0x566675 : 0x415263,
             'indoor',
             true,
           );
@@ -428,9 +455,13 @@ export class LevelMesh {
       const texture = new THREE.CanvasTexture(sign);
       texture.colorSpace = THREE.SRGBColorSpace;
       const label = new THREE.Mesh(new THREE.PlaneGeometry(3.5, 0.54), new THREE.MeshBasicMaterial({ map: texture }));
-      label.position.set(b.x + b.w / 2 + 3.25, 2.17, b.z + b.h + 0.04);
+      label.position.set(b.x + b.w / 2 + 3.25, 2.17, b.z + b.h + 0.12);
       this.group.add(label);
       if (b.id !== 'pumps') continue;
+      // Recessed channel below the three valve wheels in the service aisle.
+      this.box(196.5, 0.008, 115.5, 16, 0.012, 0.92, 0x0a131a, 'metal', false);
+      for (let j = 0; j < 96; j++) this.box(188.58 + j / 6, 0.024, 115.5, 0.07, 0.02, 0.94, 0x7f837f, 'metal', false);
+      for (const edge of [-1, 1]) this.box(196.5, 0.025, 115.5 + edge * 0.49, 16, 0.03, 0.05, 0xab7641, 'metal', false);
       for (const [x, z] of [
         [175, 112],
         [182, 112],
