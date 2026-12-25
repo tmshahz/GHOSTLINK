@@ -8,6 +8,7 @@
  *   'v'  low crawl duct, prone only
  *   '='  open-air terrace
  *   '^'  stairwell / ladder landing
+ *   'o'  stairwell opening: a hole in an upper floor above the steps below. No slab, no walking
  *   'W'  vaultable window (link required)
  *   g garden, h hedge, p path, b boardwalk, ~ water, J jetty post, G cage
  *   'P'  player spawn (outdoor ground)
@@ -62,6 +63,7 @@ export const LEGEND: Record<string, TileInfo> = {
   v: T('v', true, false, false, 'metal', 0),
   '=': T('=', true, false, false, 'concrete', 0),
   '^': T('^', true, false, false, 'metal', 0),
+  o: T('o', false, false, false, 'none', 0),
   W: T('W', false, false, true, 'none', 0.82),
   g: T('g', true, false, false, 'asphalt', 0),
   h: T('h', false, false, true, 'none', 1.1),

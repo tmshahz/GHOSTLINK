@@ -1,6 +1,7 @@
 import { house } from './house';
 import { warehouse } from './warehouse';
 import { pumps } from './pumps';
+import { outdoorPatrols } from './patrols';
 import type { BuildingSnapshot, ItemKind } from '../../shared/events';
 import type { GuardDefinition, LevelDefinition, Link, Point } from './types';
 
@@ -202,18 +203,13 @@ for (const [x, z, a, name] of [
   [186, 151, north, 'Seawall, east gate'],
 ] as const)
   camera(name, at(x, z), a);
-patrol('Jetty west', [at(116, 161), at(101, 161)]);
-patrol('Jetty east', [at(129, 158), at(141, 158)]);
-patrol('Seawall', [at(100, 147), at(112, 147)]);
-patrol('Freight west', [at(44, 136), at(96, 136)]);
-patrol('Freight east', [at(143, 135), at(200, 135)]);
-patrol('Drive', [at(112, 128), at(112, 122), at(103, 122), at(103, 129)]);
-patrol('West garden', [at(80, 112), at(80, 70)]);
-patrol('East garden', [at(158, 117), at(158, 74)]);
-patrol('Forecourt', [at(98, 64), at(141, 64)]);
-patrol('Motor pool', [at(137, 56), at(150, 56)], out, 'heavy');
-patrol('Rear watch', [at(95, 8), at(145, 8)]);
-patrol('Orchard', [at(79, 46), at(79, 13)]);
+for (const { name, stops, type } of outdoorPatrols)
+  patrol(
+    name,
+    stops.map(([x, z]) => at(x, z)),
+    out,
+    type,
+  );
 
 // Plans are literal floor grids and world-space device records, in editor order.
 for (const plan of [house, warehouse, pumps]) {

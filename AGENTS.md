@@ -54,18 +54,20 @@ agents/                          task board, task cards, reports, timeline (see 
 - Gameplay light is *authored* (`Simulation.lightAt`: ambient + radial fixtures with wall occlusion), not sampled from pixels.
 - Keep the sim headless and deterministic. No `Math.random` in sim/AI logic: use a seeded RNG.
 - No permanent desktop HUD (brief §7). Feedback comes from guard behaviour, barks (subtitles), light and sound. Precise info belongs on the phone.
-- Procedural primitives only. No model files, no Blender.
+- Models and surfaces are built in code, with two exceptions since 2026-12-25: free CC0 textures in `src/assets/textures/` and free CC0 characters and animations in `src/assets/models/`, each listed in that folder's `CREDITS.md`. No Blender until the owner says so.
 - Add dependencies only when they clearly save work.
 
 ## Lanes: who owns what
 
 Several agents work in parallel. **Only edit files in your lane.** Your task card names it exactly. If you need something outside your lane, write it in your report instead of editing.
 
-| Lane | Owner (from 2026-12-20) | Files |
+| Lane | Owner (from 2026-12-25) | Files |
 |---|---|---|
-| Game: sim, world/floors, level data, AI, stealth, items, rendering, camera, input, desktop UI, game side of the bridge | Codex | `src/game/**` except `src/game/render/models/**` |
-| Close-up character and prop models | Grok (Cursor) | `src/game/render/models/**` |
-| Phone companion + hack minigames, contract, relay, agent workspace, docs | Claude Code | `src/phone/**`, `phone.html`, `src/shared/**`, `server/**`, `agents/**`, `docs/**`, `scripts/**` |
+| Building layouts, light, weather, surfaces, level rendering | Gemini (Grok Build), card 016 | most of `src/game/level/**` and `src/game/render/**`; the card has the exact list |
+| Guard brain and patrols, drones, items and goggles | Codex, card 017 | `src/game/ai/**`, `src/game/items/**`, `src/game/drones/**`, `src/game/level/patrols.ts`, a few view files |
+| Movement and rules, stealth, desktop UI, input, characters; phone, contract, relay, agent workspace, docs | Claude Code, card 018 | `src/game/sim/**`, `src/game/stealth/**`, `src/game/ui/**`, characters, `src/phone/**`, `src/shared/**`, `server/**`, `agents/**`, `docs/**` |
+
+All agents share one folder and work directly on `main`: follow `agents/SHARED-FOLDER.md`.
 
 **Tasks 014 and 015 are finished (2026-12-24). Do not start or resume either one,** even if an old session or prompt tells you to; see `agents/BOARD.md`.
 

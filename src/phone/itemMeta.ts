@@ -13,6 +13,8 @@ export const ITEM_HINT: Record<ItemKind, string> = {
   c4: 'Place it on the laptop, detonate it from the phone. Lethal near the blast.',
   smoke: 'Throw it. Guards caught in the cloud are helpless until it clears.',
   medkit: 'Heals you to full when you pick it up.',
+  'night-vision': 'See in the dark. Bright light blinds you while you wear them.',
+  thermal: 'Shows people and cameras as heat.',
 };
 
 export const ITEM_SHORT: Record<ItemKind, string> = {
@@ -28,11 +30,13 @@ export const ITEM_SHORT: Record<ItemKind, string> = {
   c4: 'C4',
   smoke: 'SMOKE',
   medkit: 'MEDKIT',
+  'night-vision': 'NVG',
+  thermal: 'IR',
 };
 
 /** What the count means for an item. */
 export function countLabel(kind: ItemKind, count: number): string {
   if (kind === 'tranq-pistol' || kind === 'pistol') return `${count} rds`;
-  if (kind === 'knife' || kind === 'knuckles' || kind === 'binoculars') return '';
+  if (kind === 'knife' || kind === 'knuckles' || kind === 'binoculars' || kind === 'night-vision' || kind === 'thermal') return '';
   return `×${count}`;
 }

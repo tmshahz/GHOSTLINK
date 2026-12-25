@@ -27,8 +27,9 @@ export interface Vec2 {
 export type NetworkZoneId = 'admin' | 'security' | 'utilities' | 'vault' | 'exterior' | (string & {});
 export type Stance = 'stand' | 'crouch' | 'prone';
 export type AlertLevel = 0 | 1 | 2 | 3;
-/** 'charge' = a device the operative placed in the world (C4, noise-maker, EMP). 'terminal': v2, only in the Annex test fixture; remove with it. */
-export type DeviceType = 'camera' | 'door' | 'light' | 'terminal' | 'sensor' | 'charge';
+/** 'drone' = a flying patrol camera on the exterior network. state: { mode: 'online' | 'disabled' | 'down' }, action 'disable'.
+ *  'charge' = a device the operative placed in the world (C4, noise-maker, EMP). 'terminal': v2, only in the Annex test fixture; remove with it. */
+export type DeviceType = 'camera' | 'door' | 'light' | 'terminal' | 'sensor' | 'charge' | 'drone';
 export type MissionStatus = 'briefing' | 'active' | 'complete' | 'failed';
 export type ItemKind =
   | 'tranq-pistol'
@@ -44,7 +45,10 @@ export type ItemKind =
   /** Thrown smoke grenade. */
   | 'smoke'
   /** Pickup only: heals to full when collected, never enters the inventory. */
-  | 'medkit';
+  | 'medkit'
+  /** 016-018: worn goggles. Equipping puts them on, so they use the item slot. */
+  | 'night-vision'
+  | 'thermal';
 
 /** Floor index inside a building: -1 basement, 0 ground, 1 first floor, ... Outdoors is 0. */
 export type FloorIndex = number;

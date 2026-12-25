@@ -74,6 +74,8 @@ export const ITEM_NAMES: Record<ItemKind, string> = {
   c4: 'C4 charge',
   smoke: 'Smoke grenade',
   medkit: 'Medkit',
+  'night-vision': 'Night vision',
+  thermal: 'Infrared',
 };
 /** Order items appear in the kit (keys 1-9). */
 export const ITEM_ORDER: ItemKind[] = [
@@ -86,6 +88,8 @@ export const ITEM_ORDER: ItemKind[] = [
   'emp',
   'c4',
   'smoke',
+  'night-vision',
+  'thermal',
 ];
 const PICKUP_RADIUS = 1.3;
 

@@ -178,7 +178,9 @@ const HELD: Record<Exclude<HeldItem, 'none'>, () => THREE.Group> = {
 
 export function createHeldItem(item: HeldItem): THREE.Group | null {
   if (item === 'none') return null;
-  const g = HELD[item]();
+  // Worn items (goggles) are equipped but never held.
+  const g = HELD[item]?.();
+  if (!g) return null;
   g.name = `held:${item}`;
   return g;
 }

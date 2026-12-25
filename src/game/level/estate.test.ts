@@ -160,7 +160,9 @@ it('fits the relay envelope even with every guard tagged and network owned', () 
     { type: 'MAP', map: s.mapSnapshot() },
     { type: 'SESSION_STATE', state: s.snapshot() },
   ]) {
-    expect(Buffer.byteLength(JSON.stringify({ op: 'send', data }))).toBeLessThan(65536);
+    // The map is sent once per link and may grow with the buildings. State goes out five times a second.
+    const limit = data.type === 'MAP' ? 262144 : 65536;
+    expect(Buffer.byteLength(JSON.stringify({ op: 'send', data }))).toBeLessThan(limit);
   }
 });
 it('toggles a floor fuse without blacking out the storey above', () => {

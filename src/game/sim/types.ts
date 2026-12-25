@@ -56,6 +56,8 @@ export interface GuardState {
   fired?: { at: number; target: Point };
   wakes?: number;
   coughing?: boolean;
+  /** Small idle act, set by the guard brain and animated by the renderer. */
+  gesture?: 'talk' | 'listen' | 'smoke' | 'shelter' | 'radio' | 'look-around';
   heavy?: boolean;
   tagged?: boolean;
   dead?: boolean;
@@ -75,6 +77,15 @@ export interface GuardState {
   visionFov: number;
   /** Optional short bark the renderer shows as a subtitle ("...hello?"). */
   bark?: { text: string; until: number };
+}
+
+/** Anything that is noticing the operative right now. Drives the awareness arcs on screen. */
+export interface Watcher {
+  id: string;
+  kind: 'guard' | 'camera' | 'drone';
+  position: Point;
+  /** 0..1, 1 = fully spotted. */
+  level: number;
 }
 
 export interface SoundEvent {

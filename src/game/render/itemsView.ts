@@ -59,6 +59,21 @@ function itemMesh(kind: ItemKind): THREE.Object3D {
     case 'c4':
     case 'knife':
       return createProp(`item-${kind}`, { width: 0.32, height: 0.16, depth: 0.18 });
+    case 'night-vision':
+    case 'thermal': {
+      const lens = emissive(kind === 'thermal' ? PALETTE.amber : 0x2ad697, 1.5);
+      const strap = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.04, 0.05), dark);
+      g.add(strap);
+      for (const side of [-1, 1]) {
+        const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.055, 0.12, 10), dark);
+        const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.01, 10), lens);
+        tube.rotation.x = glass.rotation.x = Math.PI / 2;
+        tube.position.set(side * 0.07, 0, 0.05);
+        glass.position.set(side * 0.07, 0, 0.115);
+        g.add(tube, glass);
+      }
+      break;
+    }
     case 'emp': {
       const b = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.1, 0.18), dark);
       const core = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), emissive(PALETTE.ghost, 2.2));

@@ -44,3 +44,4 @@ Append-only. Add lines with `npm run log -- <agent> <task> "<message>"`. Newest 
 | 2026-12-24 04:47 | claude | 015 | started directly on main, phone lane and port 5182 |
 | 2026-12-24 05:23 | claude | 015 | done: phone v3 on main (map that stays put, feeds over the map, remote camera hack, new breach, status strip, new look); 209 tests, typecheck, build passed; paired with the real game; needs a try on a real phone |
 | 2026-12-24 05:43 | claude | 014 | done: finished Codex's task after it ran out of usage (readable rooms, brighter feeds, floor flicker fixed); full mission played in Chrome three times incl. rescue with the phone; 210 tests pass. Do not resume 014. |
+| 2026-12-25 16:39 | claude | 016 | cards 016 (Gemini), 017 (Codex) and 018 (Claude) ready to run together; shared formats added (o tile, ledge/leap links, goggles, drone type, patrols.ts, weather.ts) |

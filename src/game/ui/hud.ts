@@ -14,6 +14,8 @@ const icons: Record<ItemKind, string> = {
   medkit: 'M16 5H24V13H32V21H24V29H16V21H8V13H16Z',
   'tranq-darts': 'M4 12H35M4 18H35M4 24H35',
   'pistol-ammo': 'M8 26V8H15V26ZM23 26V8H30V26Z',
+  'night-vision': 'M4 12H17V26H4ZM23 12H36V26H23ZM17 17H23M1 15H4M36 15H39M8 16H13V22H8ZM27 16H32V22H27Z',
+  thermal: 'M4 10H36V26H24L20 21L16 26H4ZM1 15H4M36 15H39M20 12Q15 17 20 18Q25 17 20 12',
 };
 const $ = (id: string) => document.getElementById(id)!;
 export class Hud {

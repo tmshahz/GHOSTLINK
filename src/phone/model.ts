@@ -179,6 +179,8 @@ export function deviceStatus(d: DeviceSnapshot): string {
       const label = mode === 'disabled' ? 'Off' : mode.charAt(0).toUpperCase() + mode.slice(1);
       return left > 0 ? `${label} · ${left}s` : label;
     }
+    case 'drone':
+      return d.state.mode === 'online' ? 'Flying' : d.state.mode === 'down' ? 'Destroyed' : 'Off';
     case 'charge':
       return 'Armed';
     default:

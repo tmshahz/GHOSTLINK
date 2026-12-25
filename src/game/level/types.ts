@@ -5,6 +5,10 @@
  * labels, devices, waypoints and link endpoints are absolute, usually tile centres.
  * Omitted floor means 0. Each link is reversible except a drop. Climbing back
  * down a climb is a drop. Mark the upper landing of stairs/ladders with ^.
+ * ledge = a pull-up onto a terrace or low roof, one floor up; like climb, going back is a drop.
+ * leap = a jump across a gap of up to 3 m on one floor; reversible.
+ * Stairs run in a straight line from the foot to the landing. On the upper floor, mark
+ * every tile over the steps with o, so nothing covers them.
  * A window W is solid to movement, crossed by a window link between its two sides.
  * A run of v tiles needs no link unless it also changes elevation.
  */
@@ -14,9 +18,13 @@ export interface Point extends Vec2 {
   floor?: number;
 }
 export interface Link {
-  kind: 'stairs' | 'ladder' | 'climb' | 'drop' | 'window' | 'drain';
+  kind: 'stairs' | 'ladder' | 'climb' | 'drop' | 'window' | 'drain' | 'ledge' | 'leap';
   from: Point;
   to: Point;
+  /** Stairs only: tread width in metres. */
+  width?: number;
+  /** Ladders only: direction from the ladder to the wall it is fixed to (radians). */
+  face?: number;
 }
 export const STOREY = 3.2;
 export const floorOf = (p: Point) => p.floor ?? 0;

@@ -109,8 +109,10 @@ const ITEM_NAMES: Record<ItemKind, string> = {
   c4: 'C4 charge',
   smoke: 'Smoke grenade',
   medkit: 'Medkit',
+  'night-vision': 'Night vision',
+  thermal: 'Infrared',
 };
-const ITEM_ORDER: ItemKind[] = ['tranq-pistol', 'pistol', 'knife', 'knuckles', 'binoculars', 'smoke', 'noise-maker', 'emp', 'c4'];
+const ITEM_ORDER: ItemKind[] = ['tranq-pistol', 'pistol', 'knife', 'knuckles', 'binoculars', 'smoke', 'noise-maker', 'emp', 'c4', 'night-vision', 'thermal'];
 const CHARGE_ACTION = { c4: 'detonate', 'noise-maker': 'activate', emp: 'trigger' } as const;
 const PAUSED = { accepted: false, reason: 'paused' } as const;
 const CHARGE_NAME = { c4: 'C4 charge', 'noise-maker': 'Noise-maker', emp: 'EMP charge' } as const;

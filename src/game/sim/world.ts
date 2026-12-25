@@ -65,13 +65,13 @@ export class World {
     }
     for (const link of level.links ?? []) {
       if (link.kind === 'stairs' || link.kind === 'ladder') this.searchPoints.push(link.from, link.to);
-      if (link.kind === 'climb') this.searchPoints.push(link.to);
+      if (link.kind === 'climb' || link.kind === 'ledge') this.searchPoints.push(link.to);
       this.links.push(link);
       if (link.kind !== 'drop')
         this.links.push({
           from: link.to,
           to: link.from,
-          kind: link.kind === 'climb' ? 'drop' : link.kind,
+          kind: link.kind === 'climb' || link.kind === 'ledge' ? 'drop' : link.kind,
         });
     }
   }
@@ -234,7 +234,7 @@ export class World {
         floorOf(hi) === 1 &&
         this.isIndoor(lower) &&
         this.interiorAt(hi)?.id === this.interiorAt(lower)?.id;
-      if (!atrium && upper !== '^' && !(upper === ' ' && this.tileAt(hi).char === '=' && !this.isIndoor(lower)))
+      if (!atrium && upper !== '^' && upper !== 'o' && !(upper === ' ' && this.tileAt(hi).char === '=' && !this.isIndoor(lower)))
         return false;
       return (
         !this.tileAt(lower).blocksSight && this.hasLineOfSight(lo, lower, opts) && this.hasLineOfSight(mid, hi, opts)

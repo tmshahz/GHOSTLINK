@@ -40,3 +40,9 @@ Short record of choices made while building, with the reason. Newest last. Brief
 | 34 | Signal Weave is replaced by a much simpler breach game. Shutter stays. | Owner: too complicated and messy. |
 | 35 | Art direction: `art direction/revision-02`. Operative in pakol and long black coat, 1.68 m, no backpack or lights on his body. | Owner's art. |
 | 36 | Comms tab is reserved for story calls that will pause the game. Not built yet. | Owner's plan for cutscenes. |
+| 37 | New round (2026-12-25): Gemini = layouts, light, storm, surfaces; Codex = drones, goggles, patrols; Claude = movement, item menu, awareness, bodies. Voices, guard chatter and difficulty wait. | Owner's split. |
+| 38 | Free CC0 textures and CC0 characters with animations are allowed (relaxes the "procedural only" rule). Blender only if the operative's coat and pakol can't be done without it. | Owner wants smoother characters and better surfaces. |
+| 39 | Stairs are walked, ladders are climbed by walking into them, Space is parkour. Ledges and jumps across gaps are authored links (`ledge`, `leap`); vaulting works on any low cover. No free jump. | Owner wants parkour; the grid world has no height physics. |
+| 40 | Lightning exposes the operative outdoors and thunder covers noise. Its timing is one function, `sim/weather.ts`. | Owner: people should be careful when it flashes. |
+| 41 | Goggles take the item slot: wearing them means no weapon in hand, so they need no battery. Infrared doesn't tag. | Keeps them useful without replacing binoculars and feeds. |
+| 42 | Drones fly on the exterior network, so the phone shows them live and can switch them off. No weapons. | Gives the phone more to do outdoors. |

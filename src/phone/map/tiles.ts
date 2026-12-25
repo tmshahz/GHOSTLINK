@@ -6,6 +6,7 @@
  * From the game's legend: ' ' void, ',' 'P' ground, '.' floor, '_' doorway, 'X' exit, '#' wall,
  * 'F' fence, 'G' cage, 'C' 'k' 'A' 'J' low cover, 'h' hedge, 'R' 'T' 'S' 'V' tall, 'D' door,
  * 'g' garden, 'p' path, 'b' boardwalk, '~' water, '=' terrace, '^' stair or ladder landing,
+ * 'o' stairwell opening,
  * 'W' window, 'v' crawl duct.
  * Phone-only extras the mock uses (the game draws these as props or links, not tiles):
  * 't' tree, 'H' ladder, 'c' climb spot.
@@ -60,6 +61,7 @@ const KIND: Record<string, TileKind> = {
   V: 'tall',
   D: 'door',
   '^': 'stairs',
+  o: 'stairs',
   W: 'window',
   v: 'crawl',
   t: 'tree',

@@ -173,6 +173,14 @@ export function DeviceIcon({ type, size = 18 }: { type: DeviceType; size?: numbe
       </svg>
     );
   }
+  if (type === 'drone') {
+    return (
+      <svg {...props}>
+        <circle cx="12" cy="12" r="2.5" />
+        <path d="M10 10 6 6M14 10l4-4M10 14l-4 4M14 14l4 4M3 6h6M15 6h6M3 18h6M15 18h6" />
+      </svg>
+    );
+  }
   if (type === 'charge') {
     return (
       <svg {...props}>
@@ -254,6 +262,14 @@ export function ItemIcon({ kind }: { kind: ItemKind }) {
         <svg {...svg}>
           <path d="M8 21V11h6v10zM9.5 11V8h3v3M12.5 8h3" />
           <path d="M17 13c3 0 3-3 1-4 1-3-3-5-5-3-1-3-6-2-6 1-3 0-3 4-1 5" />
+        </svg>
+      );
+    case 'night-vision':
+    case 'thermal':
+      return (
+        <svg {...svg}>
+          <path d="M3 8h7v8H3zM14 8h7v8h-7zM10 11h4" />
+          {kind === 'thermal' ? <path d="M6.5 10v4M17.5 10v4" /> : <path d="M5 12h3M16 12h3" />}
         </svg>
       );
     case 'medkit':

@@ -146,7 +146,7 @@ export class LevelMesh {
             if (z >= 164 && z % 4 === 0)
               for (const side of [-1, 1])
                 this.box(cx + side * (w / 2 - 0.18), y + 0.01, cz, 0.1, 0.02, 0.72, 0x228da8, 'lit', false);
-          } else if (c !== '^') this.box(cx, y - 0.055, cz, w, 0.11, 1, base, flSurf, floor > 0);
+          } else if (c !== '^' && c !== 'o') this.box(cx, y - 0.055, cz, w, 0.11, 1, base, flSurf, floor > 0);
 
           if (c === ',' && x <= 120 && x + w > 120 && z % 5 < 3)
             this.box(120.5, y + 0.01, cz, 0.13, 0.02, 1, 0x8a7649, 'asphalt', false);
